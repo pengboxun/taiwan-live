@@ -33,6 +33,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 #pla .m{color:var(--mute);font-size:12px;margin:6px 0 0}#pla a{color:#7db7ff}
 #pla .st{display:grid;grid-template-columns:1fr 1fr;gap:8px}#pla .st div{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;padding:8px 10px}#pla .st b{display:block;font-size:22px;line-height:1.1}#pla .st span{font-size:11px;color:var(--mute)}
 #pla svg{width:100%;height:60px;display:block;margin-top:10px}
+#ext{padding:14px 18px;flex:none}#ext h2{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mute);font-weight:700}
+#ext .ly{margin:0 0 12px}#ext .ly:last-child{margin:0}#ext .m{color:var(--mute);font-size:12px;margin-top:2px}#ext .dotc{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px}
+#ext .bar{display:grid;grid-template-columns:96px minmax(0,1fr) 54px;gap:6px;align-items:center;font-size:12px;margin:3px 0}#ext .bar s{display:block;height:6px;border-radius:3px;text-decoration:none}#ext .bar em{font-style:normal;text-align:right}
 #brand h1{font-size:clamp(22px,3.4vw,30px);line-height:1.08;margin:0 0 10px;font-weight:900;letter-spacing:-.01em}
 #clock{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
 #clock b{font-size:30px;font-weight:700;line-height:1}
@@ -58,6 +61,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
   <p id="foot">Positions come from today's timetables; metro trains from published frequencies. <span id="srcs"></span></p>
 </section>
 <section id="pla" class="pn"><h2>PLA activity around Taiwan</h2><div id="plabody"><p class="m">Loading…</p></div></section>
+<section id="ext" class="pn" style="display:none"></section>
 </div>
 
 <style>
@@ -72,6 +76,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 <nav id="ctl">
   <div class="row pn" id="jumps"></div>
   <div class="row pn" id="layers"></div>
+  <div class="row pn" id="layers2"></div>
   <button id="livebtn" class="pn">Live delays…</button>
   <div id="zoom" class="pn"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
 </nav>
@@ -357,6 +362,7 @@ function drawBg(){
     c.fillStyle='#111c27';c.fill(land,'evenodd');
     c.strokeStyle='#22354a';c.lineWidth=0.8/k;c.stroke(land);
   }
+  if(show.RADAR)drawRadar(c,k);
   c.lineCap='round';c.lineJoin='round';
   for(const l of lines){
     if(!show[l.grp])continue;
@@ -492,6 +498,145 @@ import('https://unpkg.com/three@0.160.0/build/three.module.js').then(T=>{
   GL.on=true;dirty=true;
 }).catch(e=>console.warn('3D models unavailable:',e));
 
+/* ---------- extra layers (each loads only when toggled on) ---------- */
+const RAW='https://raw.githubusercontent.com/pengboxun/taiwan-live/live-data/';
+const EXTRA=[
+ {id:'QUAKE',en:'Earthquakes',c:'#ff5d73'},{id:'AIR',en:'Air quality',c:'#3ddc84'},{id:'WX',en:'Weather',c:'#7cc4ff'},
+ {id:'RADAR',en:'Rain radar',c:'#4cd4ff'},{id:'PLANES',en:'Aircraft',c:'#ffd166'},{id:'BIKE',en:'YouBike',c:'#a3e635'},
+ {id:'POWER',en:'Power grid',c:'#f5d90a'},{id:'STORES',en:'Stores (static)',c:'#c084fc'}];
+const EXTRA_IDS=new Set(EXTRA.map(e=>e.id));
+const LY={};EXTRA.forEach(e=>LY[e.id]={});
+let PICK=[];
+const KMX=Math.cos(LAT0*Math.PI/180)*111.32;
+const ago=ts=>{const m=Math.round((Date.now()/1000-ts)/60);return m<1?'just now':m<90?m+' min ago':Math.round(m/60)+' h ago'};
+const tpeTime=ms=>new Date(ms).toLocaleString('en-GB',{timeZone:'Asia/Taipei',dateStyle:'medium',timeStyle:'short'})+' Taipei';
+const strip=s=>String(s??'').replace(/<[^>]*>/g,'').trim();
+function setStat(id,html){LY[id].stat=html;renderExt()}
+function renderExt(){
+  const on=EXTRA.filter(e=>show[e.id]),el=$('#ext');el.style.display=on.length?'':'none';
+  el.innerHTML='<h2>Extra layers</h2>'+on.map(e=>`<div class="ly"><b><span class="dotc" style="background:${e.c}"></span>${e.en}</b><div class="m">${LY[e.id].stat??'Loading…'}</div>${LY[e.id].card??''}</div>`).join('');
+}
+const aqiCol=a=>a<=50?'#3ddc84':a<=100?'#ffd166':a<=150?'#ff9f43':a<=200?'#ff5d73':a<=300?'#b57bff':'#9b2c4b';
+const aqiCat=a=>a<=50?'Good':a<=100?'Moderate':a<=150?'Unhealthy for sensitive groups':a<=200?'Unhealthy':a<=300?'Very unhealthy':'Hazardous';
+const wxIcon=c=>c===0?'☀️':c<=3?'⛅':c<=48?'🌫️':c<=67?'🌧️':c<=77?'❄️':c<=82?'🌦️':'⛈️';
+const CITIES=[['Taipei',25.04,121.56],['New Taipei',25.01,121.46],['Keelung',25.13,121.74],['Taoyuan',24.99,121.30],['Hsinchu',24.80,120.97],['Miaoli',24.56,120.82],['Taichung',24.15,120.67],['Changhua',24.08,120.54],['Nantou',23.91,120.68],['Douliu',23.71,120.54],['Chiayi',23.48,120.45],['Tainan',22.99,120.21],['Kaohsiung',22.63,120.30],['Pingtung',22.67,120.49],['Hengchun',22.0,120.74],['Yilan',24.75,121.75],['Hualien',23.98,121.60],['Taitung',22.76,121.14],['Lanyu',22.05,121.55],['Magong (Penghu)',23.57,119.57],['Kinmen',24.45,118.38],['Nangan (Matsu)',26.16,119.95]];
+const cityQS=()=>`latitude=${CITIES.map(c=>c[1]).join(',')}&longitude=${CITIES.map(c=>c[2]).join(',')}&timezone=Asia%2FTaipei`;
+const ex=(id,fn)=>async()=>{LOADERS[id].last=Date.now()/1000;try{await fn()}catch(e){console.warn(id,e);setStat(id,'Could not load: '+esc(e.message))}};
+const getj=async(u)=>{const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
+const INFO={
+  QUAKE:p=>({title:`M${p.mag.toFixed(1)} earthquake`,sub:esc(p.place),line:esc(tpeTime(p.t)),extra:`Depth ${Math.round(p.dep)} km · USGS`,col:p.col}),
+  AIR:p=>({title:`${esc(p.name)}: AQI ${p.aqi}`,sub:aqiCat(p.aqi),line:`PM2.5 ${p.pm25??'–'} µg/m³`,extra:'Model estimate (Open-Meteo, CAMS), not a station reading',col:aqiCol(p.aqi)}),
+  WX:p=>({title:esc(p.name),sub:`${p.t}°C · wind ${p.wind} km/h`,line:p.rain>0?`Raining: ${p.rain} mm in the last hour`:'No rain now',extra:'Open-Meteo current conditions',col:'#7cc4ff'}),
+  PLANES:p=>({title:esc((p.a.flight||'').trim()||p.a.hex),sub:esc([p.a.t,p.a.r].filter(Boolean).join(' · ')),line:`${typeof p.a.alt_baro==='number'?p.a.alt_baro.toLocaleString('en')+' ft':'On ground'} · ${p.a.gs!=null?Math.round(p.a.gs)+' kt':'–'}`,extra:'Position estimated from the last report (adsb.lol)',col:'#ffd166'}),
+  BIKE:p=>({title:esc(p.name),sub:esc(p.sub),line:`${p.bikes} bikes · ${p.empty} free docks`,extra:'YouBike 2.0 station',col:p.bikes===0?'#ff5d73':p.bikes<=3?'#ffb21e':'#3ddc84'}),
+  STORES:p=>({title:esc(p.brand),sub:'Convenience store',line:'Static location from OpenStreetMap',extra:'Not live data',col:p.col})
+};
+const ptInfo=p=>INFO[p.layer](p);
+function pickPt(x,y){let best=null,bd=1e9;for(const p of PICK){const d=(p.sx-x)**2+(p.sy-y)**2,r=(p.r||6)+4;if(d<r*r&&d<bd){bd=d;best=p}}return best}
+function ptPanel(p){follow=null;panelKey='';const f=ptInfo(p);
+  $('#ph').innerHTML=`<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${f.col};margin-right:8px"></span>${f.title}`;
+  $('#pp').innerHTML=f.sub;
+  $('#plist').innerHTML=`<li style="grid-template-columns:1fr"><span>${f.line}</span></li><li style="grid-template-columns:1fr"><small>${f.extra}</small></li>`;
+  $('#panel').classList.add('on')}
+
+const LOADERS={
+ QUAKE:{every:600,fn:ex('QUAKE',async()=>{
+   const s=new Date(Date.now()-30*864e5).toISOString().slice(0,10);
+   const j=await getj(`https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&minlatitude=20&maxlatitude=27&minlongitude=117&maxlongitude=124.5&starttime=${s}&minmagnitude=3&orderby=time`);
+   LY.QUAKE.items=j.features.map(f=>{const [lo,la,dep]=f.geometry.coordinates,m=f.properties.mag||0,[x,y]=P(lo,la);return {id:'q'+f.id,layer:'QUAKE',x,y,r:Math.max(4,m*2.6),col:dep<35?'#ff5d73':dep<70?'#ff9f43':dep<150?'#ffd166':'#7cc4ff',mag:m,place:f.properties.place,t:f.properties.time,dep}});
+   setStat('QUAKE',`${j.features.length} quakes of M3 or more in the last 30 days. Colour shows depth: red is shallow. Source: USGS, checked ${ago(Date.now()/1000)}.`)})},
+ AIR:{every:900,fn:ex('AIR',async()=>{
+   const j=await getj(`https://air-quality-api.open-meteo.com/v1/air-quality?${cityQS()}&current=us_aqi,pm2_5`);
+   LY.AIR.items=j.map((d,i)=>{const [x,y]=P(CITIES[i][2],CITIES[i][1]);return {id:'a'+i,layer:'AIR',x,y,r:11,name:CITIES[i][0],aqi:Math.round(d.current.us_aqi??0),pm25:d.current.pm2_5}}).filter(p=>p.aqi>0);
+   setStat('AIR','US AQI at 22 cities. Model estimate from Open-Meteo (CAMS), not official station readings.')})},
+ WX:{every:900,fn:ex('WX',async()=>{
+   const j=await getj(`https://api.open-meteo.com/v1/forecast?${cityQS()}&current=temperature_2m,precipitation,wind_speed_10m,weather_code`);
+   LY.WX.items=j.map((d,i)=>{const [x,y]=P(CITIES[i][2],CITIES[i][1]),c=d.current;return {id:'w'+i,layer:'WX',x,y,r:12,name:CITIES[i][0],t:Math.round(c.temperature_2m),rain:c.precipitation,wind:Math.round(c.wind_speed_10m),code:c.weather_code}});
+   setStat('WX','Current temperature, rain and wind at 22 cities. Source: Open-Meteo.')})},
+ RADAR:{every:300,fn:ex('RADAR',async()=>{
+   const j=await getj('https://api.rainviewer.com/public/weather-maps.json'),f=j.radar.past[j.radar.past.length-1];
+   if(RV.path!==f.path){RV.imgs.clear();RV.path=f.path;RV.host=j.host;RV.time=f.time;dirty=true}
+   setStat('RADAR',`Radar frame from ${ago(f.time)}. Source: RainViewer. Coverage near Taiwan may be patchy.`)})},
+ PLANES:{every:60,fn:ex('PLANES',async()=>{
+   const j=await getj(RAW+'aircraft.json');
+   LY.PLANES.base=j.now;
+   LY.PLANES.items=j.ac.map(a=>{const [x,y]=P(a.lon,a.lat);return {id:'p'+a.hex,layer:'PLANES',x,y,x0:x,y0:y,r:8,a}});
+   setStat('PLANES',`${j.ac.length} aircraft near Taiwan, last report ${ago(j.now)}. The feed refreshes about every 10 minutes (scheduled job), so positions between reports are estimated. Source: adsb.lol.`)})},
+ BIKE:{every:600,fn:ex('BIKE',async()=>{
+   const j=await getj('https://apis.youbike.com.tw/json/station-yb2.json');
+   LY.BIKE.items=j.filter(s=>s.status===1).map(s=>{const [x,y]=P(+s.lng,+s.lat);return {id:'b'+s.station_no,layer:'BIKE',x,y,r:4,name:s.name_en||s.name_tw,sub:`${s.name_tw} · ${s.district_en||s.district_tw}`,bikes:s.available_spaces,empty:s.empty_spaces}});
+   const tot=LY.BIKE.items.reduce((a,b)=>a+b.bikes,0);
+   setStat('BIKE',`${LY.BIKE.items.length.toLocaleString('en')} stations, ${tot.toLocaleString('en')} bikes available. Zoom in to a city to see stations. Green: 4+ bikes, amber: 1 to 3, red: none. Source: YouBike (large download, loaded once per 10 minutes).`)})},
+ POWER:{every:120,fn:ex('POWER',async()=>{
+   const j=await getj(RAW+'taipower.json'),T={'核能':'Nuclear','燃煤':'Coal','燃氣':'LNG gas','燃油':'Oil','水力':'Hydro','風力':'Wind','太陽能':'Solar','其他再生能源':'Other renewables','儲能':'Storage','汽電共生':'Cogeneration','民營電廠-燃煤':'Private coal','民營電廠-燃氣':'Private gas'},by={};
+   for(const r of j.aaData){const t=strip(r['機組類型']);if(!t)continue;const n=parseFloat(r['淨發電量(MW)']);by[t]=(by[t]||0)+(isFinite(n)?n:0)}
+   const rows=Object.entries(by).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]),tot=rows.reduce((a,b)=>a+b[1],0),mx=rows[0]?rows[0][1]:1;
+   LY.POWER.card=`<div style="margin-top:6px">${rows.map(([t,v])=>`<div class="bar"><span>${esc(T[t]||t)}</span><s style="width:${Math.max(2,v/mx*100)}%;background:#f5d90a"></s><em class="num">${Math.round(v).toLocaleString('en')}</em></div>`).join('')}</div>`;
+   setStat('POWER',`<b class="num">${Math.round(tot).toLocaleString('en')} MW</b> net generation at ${esc(j.DateTime)} (MW by source). Source: Taipower open data, refreshed about every 10 minutes.`)})},
+ STORES:{every:86400,fn:ex('STORES',async()=>{
+   const j=await getj('data/stores.json');LY.STORES.data=j;
+   LY.STORES.n=Object.entries(j.stores).map(([b,a])=>`${a.length.toLocaleString('en')} ${b}`).join(', ');
+   setStat('STORES',`<b>Static</b>, not live. ${LY.STORES.n} from OpenStreetMap (${esc(j.fetched)}); community-mapped, so incomplete. Zoom in to see them.`)})}
+};
+const SCOL={'7-Eleven':'#34d399','FamilyMart':'#22d3ee','Hi-Life':'#f472b6'};
+function startLayer(id){const L=LOADERS[id];if(!L.timer)L.timer=setInterval(()=>{if(show[id])L.fn()},L.every*1000);if(!L.last||Date.now()/1000-L.last>L.every/2)L.fn()}
+function toggleExtra(id){renderExt();if(show[id])startLayer(id);dirty=true}
+
+/* rain radar tiles (RainViewer, web-mercator) drawn under the track lines */
+const RV={host:'',path:'',time:0,imgs:new Map()};
+function drawRadar(c,k){
+  if(!RV.path)return;
+  const lonA=121+((0-V.x)/k)/KMX,lonB=121+((W-V.x)/k)/KMX,latT=LAT0-((0-V.y)/k)/110.57,latB=LAT0-((H-V.y)/k)/110.57;
+  const z=Math.max(3,Math.min(7,Math.round(Math.log2(k*KMX*360/400)))),n=2**z;
+  const tx=lon=>Math.floor((lon+180)/360*n),ty=lat=>{const r=Math.max(-85,Math.min(85,lat))*Math.PI/180;return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n)};
+  const xa=Math.max(0,tx(lonA)),xb=Math.min(n-1,tx(lonB)),ya=Math.max(0,ty(latT)),yb=Math.min(n-1,ty(latB));
+  if((xb-xa+1)*(yb-ya+1)>60)return;
+  if(RV.imgs.size>400)RV.imgs.clear();
+  const lat=i=>Math.atan(Math.sinh(Math.PI*(1-2*i/n)))*180/Math.PI;
+  c.globalAlpha=.7;
+  for(let ix=xa;ix<=xb;ix++)for(let iy=ya;iy<=yb;iy++){
+    const url=`${RV.host}${RV.path}/256/${z}/${ix}/${iy}/2/1_1.png`;let im=RV.imgs.get(url);
+    if(!im){im=new Image();im.onload=()=>{im.ok=true;dirty=true};im.onerror=()=>{im.bad=true};im.src=url;RV.imgs.set(url,im)}
+    if(!im.ok)continue;
+    const [x0,y0]=P(ix/n*360-180,lat(iy)),[x1,y1]=P((ix+1)/n*360-180,lat(iy+1));
+    c.drawImage(im,x0,y0,x1-x0,y1-y0);
+  }
+  c.globalAlpha=1;
+}
+
+/* per-frame drawing and hit-testing for the extra layers */
+function drawExtras(k){
+  PICK=[];
+  const inV=(x,y,m)=>x>-m&&y>-m&&x<W+m&&y<H+m;
+  ctx.textBaseline='middle';ctx.textAlign='center';
+  if(show.QUAKE&&LY.QUAKE.items)for(const q of LY.QUAKE.items){
+    const x=q.x*k+V.x,y=q.y*k+V.y;q.sx=x;q.sy=y;if(!inV(x,y,40))continue;
+    ctx.beginPath();ctx.arc(x,y,q.r,0,7);ctx.globalAlpha=.45;ctx.fillStyle=q.col;ctx.fill();ctx.globalAlpha=1;ctx.lineWidth=2;ctx.strokeStyle=q.col;ctx.stroke();
+    if(k>=5){ctx.font='700 11px "Noto Sans TC",sans-serif';ctx.fillStyle='#fff';ctx.fillText(q.mag.toFixed(1),x,y)}
+    PICK.push(q)}
+  if(show.AIR&&LY.AIR.items){ctx.font='700 12px "Noto Sans TC",sans-serif';
+    for(const p of LY.AIR.items){const x=p.x*k+V.x,y=p.y*k+V.y;p.sx=x;p.sy=y;if(!inV(x,y,30))continue;
+      ctx.beginPath();ctx.arc(x,y,11,0,7);ctx.fillStyle=aqiCol(p.aqi);ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#071019';ctx.stroke();ctx.fillStyle='#071019';ctx.fillText(p.aqi,x,y+.5);PICK.push(p)}}
+  if(show.WX&&LY.WX.items){ctx.font='600 12px "Noto Sans TC",sans-serif';
+    for(const p of LY.WX.items){const bx=p.x*k+V.x+(show.AIR?15:0),y=p.y*k+V.y,t=`${wxIcon(p.code)} ${p.t}°${p.rain>0?' '+p.rain+'mm':''}`,w=ctx.measureText(t).width+12;
+      p.sx=bx+(show.AIR?w/2:0);p.sy=y;p.r=Math.max(12,w/2);if(!inV(p.sx,y,60))continue;
+      const x0=show.AIR?bx:bx-w/2;ctx.beginPath();ctx.roundRect(x0,y-10,w,20,10);ctx.fillStyle='rgba(9,17,27,.92)';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle=p.rain>0?'#4cd4ff':'#7cc4ff';ctx.stroke();ctx.fillStyle='#eaf1f8';ctx.fillText(t,x0+w/2,y+.5);PICK.push(p)}}
+  if(show.BIKE&&LY.BIKE.items&&k>=9){const r=Math.min(5,2+k/40);
+    for(const p of LY.BIKE.items){const x=p.x*k+V.x,y=p.y*k+V.y;if(x<-6||y<-6||x>W+6||y>H+6)continue;p.sx=x;p.sy=y;p.r=r;
+      ctx.fillStyle=p.bikes===0?'#ff5d73':p.bikes<=3?'#ffb21e':'#3ddc84';ctx.fillRect(x-r,y-r,r*2,r*2);if(k>=25)PICK.push(p)}}
+  if(show.STORES&&LY.STORES.data&&k>=14){const r=k>=60?4:2.5;
+    for(const [b,arr] of Object.entries(LY.STORES.data.stores)){ctx.fillStyle=SCOL[b]||'#c084fc';
+      for(let i=0;i<arr.length;i++){const q=arr[i],[px,py]=P(q[1],q[0]),x=px*k+V.x,y=py*k+V.y;if(x<-6||y<-6||x>W+6||y>H+6)continue;
+        ctx.fillRect(x-r,y-r,r*2,r*2);if(k>=40)PICK.push({id:'s'+b+i,layer:'STORES',brand:b,col:SCOL[b],sx:x,sy:y,r})}}}
+  if(show.PLANES&&LY.PLANES.items){const dt=Math.min(1200,Math.max(0,Date.now()/1000-LY.PLANES.base));
+    for(const p of LY.PLANES.items){const a=p.a,d=a.gs>30&&typeof a.alt_baro==='number'?a.gs*1.852*dt/3600:0,t=(a.track||0)*Math.PI/180;
+      p.x=p.x0+Math.sin(t)*d;p.y=p.y0-Math.cos(t)*d;const x=p.x*k+V.x,y=p.y*k+V.y;p.sx=x;p.sy=y;if(!inV(x,y,20))continue;
+      ctx.save();ctx.translate(x,y);ctx.rotate(t);ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(2,-2);ctx.lineTo(8,2);ctx.lineTo(8,4);ctx.lineTo(2,2.5);ctx.lineTo(1.5,6);ctx.lineTo(4,8);ctx.lineTo(4,9);ctx.lineTo(0,8);ctx.lineTo(-4,9);ctx.lineTo(-4,8);ctx.lineTo(-1.5,6);ctx.lineTo(-2,2.5);ctx.lineTo(-8,4);ctx.lineTo(-8,2);ctx.lineTo(-2,-2);ctx.closePath();
+      ctx.fillStyle='#ffd166';ctx.fill();ctx.lineWidth=1;ctx.strokeStyle='#071019';ctx.stroke();ctx.restore();PICK.push(p)}}
+  ctx.textAlign='left';
+}
+EXTRA.forEach(e=>show[e.id]=false);
+
 /* ---------- clock ---------- */
 let simT=taipeiNow().sec,speed=1,live=true,lastReal=performance.now();
 if(simT<14400)simT+=DAY;
@@ -558,9 +703,10 @@ function frame(now){
       ctx.beginPath();ctx.moveTo(x,y-r);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r,y);ctx.closePath();ctx.fillStyle=siteCol(s.type);ctx.fill();ctx.lineWidth=1.6;ctx.strokeStyle='#071019';ctx.stroke();
       if(k>=7){const t='TSMC '+s.name;ctx.lineWidth=3;ctx.strokeStyle='rgba(7,16,25,.9)';ctx.strokeText(t,x+r+5,y);ctx.fillStyle='#ffd9da';ctx.fillText(t,x+r+5,y)}}
   }
+  drawExtras(k);
   ctx.globalCompositeOperation='source-over';
   const hl=hover||follow?.o;
-  if(hl){if(hl.site){ctx.beginPath();ctx.arc(hl.site.sx,hl.site.sy,14,0,7);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke()}
+  if(hl){if(hl.pt){ctx.beginPath();ctx.arc(hl.pt.sx,hl.pt.sy,(hl.pt.r||6)+6,0,7);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke()}else if(hl.site){ctx.beginPath();ctx.arc(hl.site.sx,hl.site.sy,14,0,7);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke()}
     else if(hl.sx!=null){const t=drawn.find(o=>key(o)===key(hl));if(t){ctx.beginPath();ctx.arc(t.sx,t.sy,g3?34:cap?16:11,0,7);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke()}}}
   // HUD
   $('#clk').textContent=hms(simT);
@@ -575,11 +721,12 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 const mtIds=(m,dir)=>{const a=m.idx.map(i=>m.l.sids[i]);return dir?a.reverse():a};
-const key=o=>o.site?'s'+o.site.name:o.tr?'t'+o.tr.sys+o.tr.no:'m'+o.mt.l.id+o.dir+o.dep;
+const key=o=>o.pt?'p'+o.pt.id:o.site?'s'+o.site.name:o.tr?'t'+o.tr.sys+o.tr.no:'m'+o.mt.l.id+o.dir+o.dep;
 
 /* ---------- info ---------- */
 const nm=si=>S[si]?`${S[si].zh} ${S[si].en}`:'';
 function info(o){
+  if(o.pt)return ptInfo(o.pt);
   if(o.site){const s=o.site;return {title:'TSMC '+esc(s.name),sub:esc(s.city),line:esc(s.info),extra:esc(s.type==='Packaging'?'Advanced packaging':'Wafer fab'),col:siteCol(s.type)}}
   if(o.tr){const tr=o.tr,st=tr.st,i=Math.min(o.q.i,st.length-1),nx=st[o.q.dwell?Math.min(i+1,st.length-1):i];
     const eta=Math.round((nx.a+tr.delay-o.t)/60);
@@ -596,6 +743,7 @@ function showTip(o,[x,y]){const t=$('#tip'),f=info(o);
 function hideTip(){$('#tip').classList.remove('on')}
 function pick(x,y){
   if(show.TSMC)for(const s of SITES){if(s.sx!=null&&(s.sx-x)**2+(s.sy-y)**2<13*13)return {site:s}}
+  const hp=pickPt(x,y);if(hp)return {pt:hp};
   const R=GL.on&&V.k>=K3D?36:14;let best=null,bd=R*R;for(const o of drawn){if(o.sx==null)continue;const d=(o.sx-x)**2+(o.sy-y)**2;if(d<bd){bd=d;best=o}}return best}
 function sitePanel(s){follow=null;panelKey='';
   $('#ph').innerHTML=`<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${siteCol(s.type)};margin-right:8px"></span>TSMC ${esc(s.name)}`;
@@ -649,6 +797,7 @@ cv.addEventListener('pointermove',e=>{
 const up=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;cv.classList.remove('drag');
   if(!dragged&&e.type==='pointerup'){const o=pick(e.clientX,e.clientY);
     if(o&&o.site){hover=null;hideTip();sitePanel(o.site);flyToPoint(o.site.x,o.site.y,Math.max(V.k,12))}
+    else if(o&&o.pt){hover=null;hideTip();ptPanel(o.pt)}
     else if(o){follow={key:key(o),o};panelKey='';hover=null;hideTip();if(V.k<20)flyToPoint(o.q.x,o.q.y,Math.max(V.k,30));}
     else{const s=pickSt(e.clientX,e.clientY);if(s)stationPanel(s);else if(e.pointerType!=='mouse'){hover=null;hideTip()}}}};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
@@ -663,7 +812,9 @@ const JUMPS=[['Taiwan',119.95,21.85,122.05,25.35],['Taipei',121.38,24.95,121.66,
 $('#jumps').innerHTML=JUMPS.map((j,i)=>`<button data-i="${i}">${j[0]}</button>`).join('');
 $('#jumps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;follow=null;const j=JUMPS[+b.dataset.i];fitBounds(j[1],j[2],j[3],j[4])});
 $('#layers').innerHTML=GROUPS.map(g=>`<button data-g="${g.id}" aria-pressed="${!!show[g.id]}"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${g.c};margin-right:6px"></span>${g.en}</button>`).join('');
-$('#layers').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const g=b.dataset.g;show[g]=!show[g];b.setAttribute('aria-pressed',show[g]);dirty=true;syncPla()});
+const onLayer=e=>{const b=e.target.closest('button');if(!b)return;const g=b.dataset.g;show[g]=!show[g];b.setAttribute('aria-pressed',show[g]);dirty=true;syncPla();if(EXTRA_IDS.has(g))toggleExtra(g)};
+$('#layers').addEventListener('click',onLayer);$('#layers2').addEventListener('click',onLayer);
+$('#layers2').innerHTML=EXTRA.map(g=>`<button data-g="${g.id}" aria-pressed="false"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${g.c};margin-right:6px"></span>${g.en}</button>`).join('');
 
 /* ---------- live delays (TDX) ---------- */
 let delayOn=false,delayTimer=null;
