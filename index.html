@@ -269,15 +269,23 @@ function posTT(tr,t){
   const st=tr.st;
   for(let i=1;i<st.length;i++){
     const p=st[i-1],s=st[i];
-    if(t<=p.d){const S0=S[p.s];return {x:S0.x,y:S0.y,a:tr.ang||0,i:i-1,dwell:true}}
+    if(t<=p.d){const S0=S[p.s];return {x:S0.x,y:S0.y,a:tr.ang||0,i:i-1,dwell:true,li:i-2}}
     if(t<s.a){
       const poly=tr.legs[i-1]||(tr.legs[i-1]=route(p.s,s.s));if(!poly)return null;
       const f=(t-p.d)/Math.max(1,s.a-p.d),q=at(poly,ease(f)*poly.L);tr.ang=q[2];
-      return {x:q[0],y:q[1],a:q[2],i,dwell:false,v:poly.L/Math.max(1,s.a-p.d)*3600};
+      return {x:q[0],y:q[1],a:q[2],i,dwell:false,li:i-1,d:ease(f)*poly.L,v:poly.L/Math.max(1,s.a-p.d)*3600};
     }
   }
-  const L=st[st.length-1];return {x:S[L.s].x,y:S[L.s].y,a:tr.ang||0,i:st.length-1,dwell:true};
+  const L=st[st.length-1];return {x:S[L.s].x,y:S[L.s].y,a:tr.ang||0,i:st.length-1,dwell:true,li:st.length-2};
 }
+
+/* ---------- car trail: where each car sits behind the head, following the track ---------- */
+function legOf(tr,j){if(j<0||j>=tr.st.length-1)return null;return tr.legs[j]||(tr.legs[j]=route(tr.st[j].s,tr.st[j+1].s))}
+function trailOf(o,d){ // d = km behind the head along the track; returns [x,y,angle] in map km
+  if(o.tr){const tr=o.tr,q=o.q;let li=q.li,poly=legOf(tr,li),pos=q.d??(poly?poly.L:0),last=[q.x,q.y,q.a||0];
+    while(poly){if(d<=pos)return at(poly,pos-d);d-=pos;last=at(poly,0);li--;poly=legOf(tr,li);if(poly)pos=poly.L}
+    return [last[0]-Math.cos(last[2])*d,last[1]-Math.sin(last[2])*d,last[2]]}
+  const m=o.mt,sg=o.dir?-1:1,L=m.l.poly.L,r=at(m.l.poly,Math.max(0,Math.min(L,o.r.d-sg*d)));return [r[0],r[1],r[2]+(o.dir?Math.PI:0)]}
 
 /* ---------- metro trips ---------- */
 function buildMetro(svc){
@@ -395,7 +403,7 @@ async function loadExtras(){
 }
 
 /* ---------- 3D train models (three.js, loaded on demand) ---------- */
-const K3D=200;
+const K3D=200,EXAG=5;
 const GL={on:false,cv:null,hide(){if(this.cv)this.cv.style.display='none'},render(){}};
 function modelType(o){
   if(o.tr){const t=o.tr,c=String(t.cls||'');
@@ -453,7 +461,7 @@ import('https://unpkg.com/three@0.160.0/build/three.module.js').then(T=>{
     const sp=SPEC[type],g=new T.Group(),gap=.6;let lens=[];
     if(sp.loco){lens=[17,...Array(sp.n-1).fill(sp.l)]}else lens=Array(sp.n).fill(sp.l);
     const total=lens.reduce((a,b)=>a+b,0)+gap*(lens.length-1);let x=total/2;
-    lens.forEach((l,i)=>{const c=(sp.loco&&i===0)?loco(sp,col):car(sp,col,!sp.loco&&i===0,!sp.loco&&i===lens.length-1);c.position.x=x-l/2;g.add(c);x-=l+gap});
+    lens.forEach((l,i)=>{const c=(sp.loco&&i===0)?loco(sp,col):car(sp,col,!sp.loco&&i===0,!sp.loco&&i===lens.length-1);c.userData.len=l;c.userData.off=total/2-(x-l/2);c.matrixAutoUpdate=false;g.add(c);x-=l+gap});
     templates.set(key,g);return g}
   const pool=new Map();let stamp=0,SW=0,SH=0,SD=0;
   const SHEAR=new T.Matrix4().set(1,0,0,0, 0,1,.9,0, 0,0,1,0, 0,0,0,1),M1=new T.Matrix4(),M2=new T.Matrix4(),M3=new T.Matrix4();
@@ -463,13 +471,19 @@ import('https://unpkg.com/three@0.160.0/build/three.module.js').then(T=>{
     cv3.style.display='block';stamp++;
     const cx=W/2,cy=H/2;
     list=list.slice().sort((a,b)=>((a.sx-cx)**2+(a.sy-cy)**2)-((b.sx-cx)**2+(b.sy-cy)**2)).slice(0,60);
-    const sc=k/1000*5;
+    const sc=k/1000*EXAG;
     for(const o of list){
       const kk=key(o);let e=pool.get(kk);const type=modelType(o),col=o.tr?o.tr.color:o.mt.color;
-      if(!e||e.tk!==type+col){if(e)scene.remove(e.g);e={g:template(type,col).clone(),tk:type+col};e.g.matrixAutoUpdate=false;scene.add(e.g);pool.set(kk,e)}
+      if(!e||e.tk!==type+col){if(e)scene.remove(e.g);e={g:template(type,col).clone(),tk:type+col};scene.add(e.g);pool.set(kk,e)}
       e.stamp=stamp;e.g.visible=true;
-      M1.makeTranslation(o.sx,H-o.sy,0);M2.makeRotationZ(-(o.q.a||0));M3.makeScale(sc,sc*1.7,sc*1.5);
-      e.g.matrix.copy(M1).multiply(SHEAR).multiply(M2).multiply(M3);e.g.matrixWorldNeedsUpdate=true;
+      M3.makeScale(sc,sc*1.7,sc*1.5);
+      for(const car of e.g.children){
+        const hl=car.userData.len/2*EXAG/1000,db=car.userData.off*EXAG/1000;
+        const F=trailOf(o,Math.max(0,db-hl)),R=trailOf(o,db+hl);
+        const px=(F[0]+R[0])/2*k+V.x,py=(F[1]+R[1])/2*k+V.y;
+        M1.makeTranslation(px,H-py,0);M2.makeRotationZ(-Math.atan2(F[1]-R[1],F[0]-R[0]));
+        car.matrix.copy(M1).multiply(SHEAR).multiply(M2).multiply(M3);car.matrixWorldNeedsUpdate=true;
+      }
     }
     for(const [kk,e] of pool)if(e.stamp!==stamp){e.g.visible=false;if(stamp-e.stamp>600){scene.remove(e.g);pool.delete(kk)}}
     ren.render(scene,cam);
