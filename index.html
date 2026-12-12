@@ -396,9 +396,10 @@ async function loadExtras(){
   try{const d=await (await fetch('data/sorties.json')).json(),el=$('#plabody');
     const src=`<p class="m">Source: <a href="${esc(d.source_url)}" target="_blank" rel="noopener">${esc(d.source)}</a>. ${esc(d.note)}</p>`;
     if(!d.reports.length){el.innerHTML='<p class="m">No reports loaded yet.</p>'+src;return}
-    const last=d.reports[d.reports.length-1],rc=d.reports.slice(-30),mx=Math.max(1,...rc.map(r=>r.aircraft)),w=300,h=60,st=rc.length>1?w/(rc.length-1):0;
+    const last=d.reports[d.reports.length-1],rc=d.reports.slice(-30).filter(r=>r.aircraft!=null),mx=Math.max(1,...rc.map(r=>r.aircraft)),w=300,h=60,st=rc.length>1?w/(rc.length-1):0;
+    const dash=v=>v??'–';
     const pts=rc.map((r,i)=>`${(i*st).toFixed(1)},${(h-4-r.aircraft/mx*(h-8)).toFixed(1)}`).join(' ');
-    el.innerHTML=`<div class="st"><div><b class="num">${last.aircraft}</b><span>Aircraft</span></div><div><b class="num">${last.ships}</b><span>Naval ships</span></div><div><b class="num">${last.crossed_median??'–'}</b><span>Crossed median line / ADIZ</span></div><div><b class="num">${last.official_ships??'–'}</b><span>Official ships</span></div></div><p class="m">Report for ${esc(last.date)}</p><svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="#3e9bff" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`+src;
+    el.innerHTML=`<div class="st"><div><b class="num">${dash(last.aircraft)}</b><span>Aircraft</span></div><div><b class="num">${dash(last.ships)}</b><span>Naval ships</span></div><div><b class="num">${last.crossed_median??'–'}</b><span>Crossed median line / ADIZ</span></div><div><b class="num">${last.official_ships??'–'}</b><span>Official ships</span></div></div><p class="m">Report for ${esc(last.date)}</p><svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="#3e9bff" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`+src;
   }catch(e){console.warn('pla',e);$('#plabody').innerHTML='<p class="m">PLA data unavailable.</p>'}
 }
 
