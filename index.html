@@ -33,7 +33,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 #pla .m{color:var(--mute);font-size:12px;margin:6px 0 0}#pla a{color:#7db7ff}
 #pla .st{display:grid;grid-template-columns:1fr 1fr;gap:8px}#pla .st div{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;padding:8px 10px}#pla .st b{display:block;font-size:22px;line-height:1.1}#pla .st span{font-size:11px;color:var(--mute)}
 #pla svg{width:100%;height:60px;display:block;margin-top:10px}
-#ext{padding:14px 18px;flex:none}#ext h2{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mute);font-weight:700}
+#layers2{max-width:min(430px,calc(100vw - 32px))}#ext{padding:14px 18px;flex:none}#ext h2{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mute);font-weight:700}
 #ext .ly{margin:0 0 12px}#ext .ly:last-child{margin:0}#ext .m{color:var(--mute);font-size:12px;margin-top:2px}#ext .dotc{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px}
 #ext .bar{display:grid;grid-template-columns:96px minmax(0,1fr) 54px;gap:6px;align-items:center;font-size:12px;margin:3px 0}#ext .bar s{display:block;height:6px;border-radius:3px;text-decoration:none}#ext .bar em{font-style:normal;text-align:right}
 #brand h1{font-size:clamp(22px,3.4vw,30px);line-height:1.08;margin:0 0 10px;font-weight:900;letter-spacing:-.01em}
@@ -568,8 +568,8 @@ const LOADERS={
    const tot=LY.BIKE.items.reduce((a,b)=>a+b.bikes,0);
    setStat('BIKE',`${LY.BIKE.items.length.toLocaleString('en')} stations, ${tot.toLocaleString('en')} bikes available. Zoom in to a city to see stations. Green: 4+ bikes, amber: 1 to 3, red: none. Source: YouBike (large download, loaded once per 10 minutes).`)})},
  POWER:{every:120,fn:ex('POWER',async()=>{
-   const j=await getj(RAW+'taipower.json'),T={'核能':'Nuclear','燃煤':'Coal','燃氣':'LNG gas','燃油':'Oil','水力':'Hydro','風力':'Wind','太陽能':'Solar','其他再生能源':'Other renewables','儲能':'Storage','汽電共生':'Cogeneration','民營電廠-燃煤':'Private coal','民營電廠-燃氣':'Private gas'},by={};
-   for(const r of j.aaData){const t=strip(r['機組類型']);if(!t)continue;const n=parseFloat(r['淨發電量(MW)']);by[t]=(by[t]||0)+(isFinite(n)?n:0)}
+   const j=await getj(RAW+'taipower.json'),T={'核能':'Nuclear','燃煤':'Coal','燃氣':'LNG gas','燃油':'Oil','水力':'Hydro','風力':'Wind','太陽能':'Solar','其他再生能源':'Other renewables','儲能':'Storage (discharging)','燃料油':'Oil','其它再生能源':'Other renewables','汽電共生':'Cogeneration','民營電廠-燃煤':'Private coal','民營電廠-燃氣':'Private gas'},by={};
+   for(const r of j.aaData){const t=strip(r['機組類型']),nm=strip(r['機組名稱']);if(!t||/小計|合計|總/.test(nm)||/負載/.test(t))continue;const n=parseFloat(r['淨發電量(MW)']);by[t]=(by[t]||0)+(isFinite(n)?n:0)}
    const rows=Object.entries(by).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]),tot=rows.reduce((a,b)=>a+b[1],0),mx=rows[0]?rows[0][1]:1;
    LY.POWER.card=`<div style="margin-top:6px">${rows.map(([t,v])=>`<div class="bar"><span>${esc(T[t]||t)}</span><s style="width:${Math.max(2,v/mx*100)}%;background:#f5d90a"></s><em class="num">${Math.round(v).toLocaleString('en')}</em></div>`).join('')}</div>`;
    setStat('POWER',`<b class="num">${Math.round(tot).toLocaleString('en')} MW</b> net generation at ${esc(j.DateTime)} (MW by source). Source: Taipower open data, refreshed about every 10 minutes.`)})},
