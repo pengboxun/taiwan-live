@@ -12,7 +12,7 @@ This is step 1 of the build: the map, TSMC pins and the sortie panel. It's a sta
 
 ## Live trains map (`trains/`)
 
-A zoomable canvas map where every train in Taiwan moves: Taiwan Railway, THSR, and the Taipei, New Taipei, Taoyuan, Taichung and Kaohsiung metros. Hover or tap a train for its route and next stop, tap a station for departures, and replay the day at up to 600×.
+All layers share one map on the home page (TSMC, PLA activity, trains), each with its own toggle. Every train in Taiwan moves: Taiwan Railway, THSR, and the Taipei, New Taipei, Taoyuan, Taichung and Kaohsiung metros. Hover or tap a train for its route and next stop, tap a station for departures, and replay the day at up to 600×.
 
 - TRA and THSR trains are placed from the official daily timetable (`trains/data/tt/`, one file per day; `tra.json`/`thsr.json` are the fallback).
 - Metro trains run on TDX published frequencies and station-to-station times, so their positions are estimates.
@@ -27,3 +27,7 @@ Timetables currently cover 2026-12-10 to 2026-12-23 and need refreshing after th
 2. Live trains map ✓
 3. Daily timetable refresh with GitHub Actions
 4. News pinned to places
+
+## Map layers
+
+Toggle buttons on the top right: Railway, High speed, Metro, TSMC, PLA activity. Trains are solid-color dots. Zoom in close and each train becomes a 3D model matched to its type (high-speed, tilting express, EMU3000, loco-hauled express, commuter EMU, metro, light rail). The 3D models use three.js from a CDN.

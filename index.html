@@ -2,142 +2,691 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Taiwan Live</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<meta name="claude:search" content="A zoomable night map of Taiwan where every train moves in real time: Taiwan Railway, High Speed Rail and the metro systems of Taipei, Taoyuan, Taichung and Kaohsiung. Hover or tap a train for its number, route and next stop, tap a station for departures, and scrub or speed up the clock. Like a live flight tracker, but for trains.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#0e1116; --panel:#161b22; --line:#2a313c; --text:#e6edf3; --muted:#8b949e; --fab:#e5484d; --pkg:#f5a524; --accent:#3e9bff; }
-  * { box-sizing:border-box; }
-  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  #app { display:grid; grid-template-columns: 1fr 340px; grid-template-rows: 48px 1fr; height:100%; }
-  header { grid-column:1 / -1; display:flex; align-items:center; gap:12px; padding:0 16px; border-bottom:1px solid var(--line); background:var(--panel); }
-  header h1 { font-size:16px; margin:0; letter-spacing:.3px; }
-  header .live { display:inline-flex; align-items:center; gap:6px; color:var(--muted); font-size:12px; }
-  header .live::before { content:""; width:8px; height:8px; border-radius:50%; background:#3fb950; box-shadow:0 0 6px #3fb950; }
-  header .clock { margin-left:auto; color:var(--muted); font-variant-numeric:tabular-nums; font-size:12px; }
-  #map { height:100%; }
-  aside { overflow:auto; border-left:1px solid var(--line); background:var(--panel); }
-  section { padding:14px 16px; border-bottom:1px solid var(--line); }
-  section h2 { font-size:12px; text-transform:uppercase; letter-spacing:.8px; color:var(--muted); margin:0 0 10px; font-weight:600; }
-  .layers label { display:flex; align-items:center; gap:8px; padding:3px 0; cursor:pointer; }
-  .swatch { width:10px; height:10px; border-radius:50%; display:inline-block; }
-  .stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-  .stat { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px; }
-  .stat .v { font-size:24px; font-weight:650; font-variant-numeric:tabular-nums; }
-  .stat .k { font-size:11px; color:var(--muted); }
-  .muted { color:var(--muted); font-size:12px; }
-  a { color:var(--accent); }
-  svg.trend { width:100%; height:70px; display:block; margin-top:10px; }
-  .soon li { color:var(--muted); }
-  .leaflet-container { background:#0b0e13; }
-  .leaflet-tooltip { background:var(--panel); color:var(--text); border:1px solid var(--line); box-shadow:none; }
-  .leaflet-tooltip-top:before { border-top-color:var(--line); }
-  .leaflet-popup-content-wrapper, .leaflet-popup-tip { background:var(--panel); color:var(--text); }
-  @media (max-width: 760px) {
-    #app { grid-template-columns:1fr; grid-template-rows:48px 55vh auto; height:auto; }
-    aside { border-left:0; }
-  }
+:root{color-scheme:dark;--sea:#071019;--land:#111c27;--edge:#24364a;--ink:#eaf1f8;--mute:#8fa2b8;--panel:rgba(9,17,27,.86);--line:rgba(255,255,255,.09);--hsr:#ff7a1a;--exp:#ff4d61;--mid:#ffb21e;--loc:#63b3ff;--acc:#ff7a1a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--sea);color:var(--ink);font:15px/1.45 "Noto Sans TC",system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:999px;min-height:36px;padding:0 14px;cursor:pointer;white-space:nowrap}
+button:hover{background:rgba(255,255,255,.12)}button[aria-pressed=true]{background:var(--ink);color:#0b1520;border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.pn{background:var(--panel);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<div id="app">
-  <header>
-    <h1>Taiwan Live</h1>
-    <span class="live">prototype</span>
-    <a href="trains/" style="margin-left:auto">Live trains map →</a>
-    <span class="clock" id="clock" style="margin-left:12px"></span>
-  </header>
-  <div id="map"></div>
-  <aside>
-    <section>
-      <h2>Layers</h2>
-      <div class="layers">
-        <label><input type="checkbox" id="lyr-fab" checked><span class="swatch" style="background:var(--fab)"></span>TSMC fabs</label>
-        <label><input type="checkbox" id="lyr-pkg" checked><span class="swatch" style="background:var(--pkg)"></span>TSMC advanced packaging</label>
-      </div>
-      <p class="muted" id="tsmc-note"></p>
-    </section>
-    <section>
-      <h2>PLA activity around Taiwan</h2>
-      <div id="sorties"><p class="muted">Loading…</p></div>
-    </section>
-    <section>
-      <h2>Coming next</h2>
-      <ul class="soon">
-        <li>News pinned to places</li>
-      </ul>
-    </section>
-  </aside>
+<canvas id="map" aria-label="Map of Taiwan with moving trains"></canvas>
+
+<style>
+#map{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}
+#map.drag{cursor:grabbing}
+#left{position:fixed;left:16px;top:16px;width:min(330px,calc(100vw - 32px));display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 110px);overflow:auto;scrollbar-width:none}
+#brand{padding:16px 18px 14px;flex:none}
+#pla{padding:14px 18px;flex:none}#pla h2{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mute);font-weight:700}
+#pla .m{color:var(--mute);font-size:12px;margin:6px 0 0}#pla a{color:#7db7ff}
+#pla .st{display:grid;grid-template-columns:1fr 1fr;gap:8px}#pla .st div{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;padding:8px 10px}#pla .st b{display:block;font-size:22px;line-height:1.1}#pla .st span{font-size:11px;color:var(--mute)}
+#pla svg{width:100%;height:60px;display:block;margin-top:10px}
+#brand h1{font-size:clamp(22px,3.4vw,30px);line-height:1.08;margin:0 0 10px;font-weight:900;letter-spacing:-.01em}
+#clock{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
+#clock b{font-size:30px;font-weight:700;line-height:1}
+#mode{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px}
+#mode i{width:8px;height:8px;border-radius:50%;background:#37d67a;box-shadow:0 0 0 0 #37d67a88;animation:pulse 2s infinite}
+#mode.sim i{background:var(--mid);animation:none}
+@keyframes pulse{70%{box-shadow:0 0 0 8px #37d67a00}100%{box-shadow:0 0 0 0 #37d67a00}}
+#counts{display:grid;gap:5px;font-size:13px}
+#counts div{display:grid;grid-template-columns:96px minmax(0,1fr) 38px;align-items:center;gap:8px}
+#counts s{display:block;height:6px;border-radius:3px;text-decoration:none;transition:width .6s}
+#counts em{font-style:normal;text-align:right}
+#total{font-size:14px;color:var(--mute);margin:0 0 8px}
+#foot{margin:10px 0 0;font-size:12px;color:var(--mute);line-height:1.4}
+#total b{color:var(--ink);font-size:18px}
+@media(max-width:640px){#left{max-height:46vh}#brand{padding:12px 14px}#brand h1{font-size:20px;margin-bottom:6px}#clock b{font-size:24px}#counts,#foot{display:none}#total{margin:0}}
+</style>
+<div id="left">
+<section id="brand" class="pn">
+  <h1>Taiwan Live</h1>
+  <div id="clock"><b class="num" id="clk">--:--:--</b><span id="mode"><i></i><span id="modet">Loading</span></span></div>
+  <p id="total"><b class="num" id="tot">0</b> trains moving</p>
+  <div id="counts"></div>
+  <p id="foot">Positions come from today's timetables; metro trains from published frequencies. <span id="srcs"></span></p>
+</section>
+<section id="pla" class="pn"><h2>PLA activity around Taiwan</h2><div id="plabody"><p class="m">Loading…</p></div></section>
 </div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+<style>
+#ctl{position:fixed;right:16px;top:16px;display:flex;flex-direction:column;gap:8px;align-items:flex-end;max-width:calc(100vw - 32px)}
+#ctl .row{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;padding:6px}
+#ctl .row button{min-height:34px;font-size:14px;padding:0 12px}
+#zoom{display:flex;flex-direction:column;padding:4px;gap:4px}
+#zoom button{width:40px;height:40px;padding:0;font-size:20px;border-radius:10px}
+#ctl button{flex:none}
+@media(max-width:640px){#ctl{top:auto;bottom:112px;right:0;left:0;flex-direction:row;overflow-x:auto;padding:0 8px;scrollbar-width:none;max-width:100vw}#ctl .row{flex:none;flex-wrap:nowrap;padding:4px}#livebtn{flex:none;align-self:center}#zoom{display:none}}
+</style>
+<nav id="ctl">
+  <div class="row pn" id="jumps"></div>
+  <div class="row pn" id="layers"></div>
+  <button id="livebtn" class="pn">Live delays…</button>
+  <div id="zoom" class="pn"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
+</nav>
+
+<style>
+#time{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(760px,calc(100vw - 32px));padding:10px 14px;display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:12px;align-items:center}
+#speeds{display:flex;gap:4px}
+#speeds button{padding:0 10px;min-height:34px;font-size:13px}
+#scrub{width:100%;accent-color:var(--acc);height:36px}
+#now{font-weight:700}
+@media(max-width:640px){#time{bottom:8px;width:calc(100vw - 16px);grid-template-columns:auto minmax(0,1fr);row-gap:4px}#speeds{grid-column:1/-1;order:3;justify-content:space-between}}
+</style>
+<section id="time" class="pn" aria-label="Time controls">
+  <button id="now" aria-pressed="true">Now</button>
+  <div id="speeds"></div>
+  <input type="range" id="scrub" min="14400" max="100800" step="30" aria-label="Time of day">
+</section>
+
+
+<style>
+#tip{position:fixed;pointer-events:none;padding:10px 12px;font-size:13px;max-width:280px;opacity:0;transition:opacity .12s;z-index:5}
+#tip.on{opacity:1}
+#tip b{font-size:15px;display:block;line-height:1.25}
+#tip .m{color:var(--mute)}
+#tip .tag{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+#panel{position:fixed;right:16px;bottom:96px;width:min(340px,calc(100vw - 32px));max-height:min(58vh,520px);display:none;flex-direction:column;z-index:4}
+#panel.on{display:flex}
+#panel header{padding:14px 16px 10px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start}
+#panel h2{margin:0;font-size:19px;line-height:1.2}
+#panel header p{margin:2px 0 0;color:var(--mute);font-size:13px}
+#panel .x{width:36px;height:36px;padding:0;border-radius:50%}
+#plist{overflow:auto;padding:6px 0 10px;margin:0;list-style:none}
+#plist li{display:grid;grid-template-columns:52px 14px minmax(0,1fr) auto;gap:8px;padding:4px 16px;font-size:14px;align-items:center}
+#plist li.past{color:var(--mute)}
+#plist li.cur{font-weight:700}
+#plist li i{width:10px;height:10px;border-radius:50%;border:2px solid currentColor;justify-self:center}
+#plist li.past i{background:currentColor;opacity:.5}
+#plist li small{color:var(--mute)}
+@media(max-width:640px){#panel{left:8px;right:8px;width:auto;bottom:auto;top:84px;max-height:46vh}}
+</style>
+<div id="tip" class="pn" role="status"></div>
+<aside id="panel" class="pn" aria-live="polite">
+  <header><div><h2 id="ph"></h2><p id="pp"></p></div><button class="x" id="px" aria-label="Close">✕</button></header>
+  <ul id="plist"></ul>
+</aside>
+
+<style>
+#load{position:fixed;inset:0;display:grid;place-items:center;background:var(--sea);z-index:9;transition:opacity .5s}
+#load.done{opacity:0;pointer-events:none}
+#load div{width:min(320px,80vw);text-align:center;color:var(--mute)}
+#load progress{width:100%;accent-color:var(--acc);height:6px}
+#dlg{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.5);z-index:10;padding:16px}
+#dlg.on{display:grid}
+#dlg form{width:min(440px,100%);padding:20px}
+#dlg h2{margin:0 0 6px;font-size:20px}
+#dlg p{margin:0 0 12px;color:var(--mute);font-size:14px}
+#dlg label{display:block;font-size:13px;color:var(--mute);margin-top:10px}
+#dlg input{width:100%;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.05);margin-top:4px}
+#dlg .b{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+#dlgmsg{min-height:20px;font-size:13px;margin-top:10px;color:var(--mid)}
+</style>
+<div id="load"><div><p id="loadt">Loading the island…</p><progress id="loadp"></progress></div></div>
+<div id="dlg"><form id="dlgf" class="pn">
+  <h2>Live TRA delays</h2>
+  <p>With a free key from Taiwan's transport data exchange (tdx.transportdata.tw), Taiwan Railway trains shift by their reported delay, refreshed every two minutes. Your key stays in this browser.</p>
+  <label>Client ID<input id="cid" autocomplete="off" spellcheck="false"></label>
+  <label>Client secret<input id="csec" type="password" autocomplete="off"></label>
+  <div id="dlgmsg"></div>
+  <div class="b"><button type="button" id="dlgc">Close</button><button type="submit" aria-pressed="true">Connect</button></div>
+</form></div>
+
 <script>
-const TAIWAN = L.latLngBounds([21.85, 119.95], [25.35, 122.05]);
-const map = L.map('map', { zoomControl: true, minZoom: 6, zoomSnap: 0.25 });
-const fit = () => map.fitBounds(TAIWAN, { padding: [16, 16] });
-fit();
-// Esri dark gray basemap: free, no API key needed
-map.createPane('labels').style.cssText = 'z-index:350;pointer-events:none';
-const esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/';
-L.tileLayer(esri + 'World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-  attribution: 'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors', maxZoom: 16
-}).addTo(map);
-L.tileLayer(esri + 'World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, pane: 'labels' }).addTo(map);
-// Reset view button
-const Reset = L.Control.extend({ options: { position: 'topleft' }, onAdd() {
-  const b = L.DomUtil.create('a', 'leaflet-bar leaflet-control');
-  b.href = '#'; b.title = 'Show all of Taiwan'; b.textContent = '⤢';
-  b.style.cssText = 'width:30px;height:30px;line-height:30px;text-align:center;background:#fff;color:#000;font-size:16px;text-decoration:none';
-  L.DomEvent.on(b, 'click', e => { L.DomEvent.preventDefault(e); fit(); });
-  return b;
-}});
-map.addControl(new Reset());
+{
+const $=s=>document.querySelector(s);
+const cv=$('#map'),ctx=cv.getContext('2d');
+const LAT0=23.7,KX=Math.cos(LAT0*Math.PI/180)*111.32,KY=110.57;
+const P=(lon,lat)=>[(lon-121)*KX,-(lat-LAT0)*KY];
+const DAY=86400;
+const SYS={TRA:{en:'Railway',c:'#63b3ff',w:1.3},THSR:{en:'High speed',c:'#ff7a1a',w:2.2},TRTC:{en:'Taipei Metro',c:'#e3002c',w:2},NTMC:{en:'New Taipei',c:'#7ac143',w:1.8},TYMC:{en:'Taoyuan Metro',c:'#8246af',w:2},TMRT:{en:'Taichung Metro',c:'#8cc540',w:2},KRTC:{en:'Kaohsiung Metro',c:'#f39800',w:2}};
+const GROUPS=[{id:'TRA',en:'Railway',sys:['TRA'],c:'#63b3ff'},{id:'THSR',en:'High speed',sys:['THSR'],c:'#ff7a1a'},{id:'METRO',en:'Metro',sys:['TRTC','NTMC','TYMC','TMRT','KRTC'],c:'#c77dff'},{id:'TSMC',en:'TSMC',c:'#e5484d'},{id:'PLA',en:'PLA activity',c:'#3e9bff'}];
+const show={TRA:true,THSR:true,METRO:true,TSMC:true,PLA:innerWidth>640};
+const grpOf=s=>s==='TRA'?'TRA':s==='THSR'?'THSR':'METRO';
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hms=s=>{s=((Math.floor(s)%DAY)+DAY)%DAY;return [s/3600|0,(s/60|0)%60,s%60].map(n=>String(n).padStart(2,'0')).join(':')};
+const hm=s=>hms(s).slice(0,5);
+const taipeiNow=()=>{const n=Date.now()/1000+8*3600;return {sec:n%DAY,dow:(Math.floor(n/DAY)+3)%7}}; // dow: 0=Mon
 
-// Clock in Taipei time
-const clock = document.getElementById('clock');
-const fmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', dateStyle: 'medium', timeStyle: 'medium' });
-const tick = () => clock.textContent = fmt.format(new Date()) + ' Taipei';
-tick(); setInterval(tick, 1000);
+/* ---------- loading ---------- */
+let got=0;const lp=$('#loadp'),lt=$('#loadt');
+async function getJSON(name){
+  try{const r=await fetch('trains/data/'+name);if(!r.ok)return null;
+    const rd=r.body.getReader(),parts=[];
+    for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;lt.textContent=`Loading rail data… ${(got/1048576).toFixed(1)} MB`}
+    return JSON.parse(await new Blob(parts).text());
+  }catch(e){console.warn(name,e);return null}
+}
 
-const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-
-// TSMC layer
-const groups = { Fab: L.layerGroup().addTo(map), Packaging: L.layerGroup().addTo(map) };
-const colors = { Fab: '#e5484d', Packaging: '#f5a524' };
-fetch('data/tsmc.json').then(r => r.json()).then(d => {
-  document.getElementById('tsmc-note').textContent = d.note;
-  d.sites.forEach(s => {
-    L.circleMarker([s.lat, s.lng], { radius: 7, color: '#0e1116', weight: 1.5, fillColor: colors[s.type], fillOpacity: .95 })
-      .bindTooltip(`<b>TSMC ${esc(s.name)}</b><br>${esc(s.city)}<br><span style="color:#8b949e">${esc(s.info)}</span>`, { direction: 'top', offset: [0, -6] })
-      .addTo(groups[s.type]);
-  });
-});
-document.getElementById('lyr-fab').onchange = e => e.target.checked ? groups.Fab.addTo(map) : groups.Fab.remove();
-document.getElementById('lyr-pkg').onchange = e => e.target.checked ? groups.Packaging.addTo(map) : groups.Packaging.remove();
-
-// Sorties panel
-fetch('data/sorties.json').then(r => r.json()).then(d => {
-  const el = document.getElementById('sorties');
-  const src = `<p class="muted">Source: <a href="${esc(d.source_url)}" target="_blank" rel="noopener">${esc(d.source)}</a>. ${esc(d.note)}</p>`;
-  if (!d.reports.length) {
-    el.innerHTML = `<p class="muted">No reports loaded yet.</p>` + src;
-    return;
+/* ---------- geometry ---------- */
+function mkPoly(xy){const n=xy.length/2,c=new Float64Array(n);for(let i=1;i<n;i++)c[i]=c[i-1]+Math.hypot(xy[2*i]-xy[2*i-2],xy[2*i+1]-xy[2*i-1]);return {p:xy,c,L:c[n-1]||0}}
+function at(poly,d){
+  const c=poly.c,p=poly.p,n=c.length;if(n<2)return [p[0],p[1],0];
+  d=Math.max(0,Math.min(poly.L,d));let lo=0,hi=n-1;
+  while(hi-lo>1){const m=(lo+hi)>>1;if(c[m]<=d)lo=m;else hi=m}
+  const sl=c[hi]-c[lo]||1,f=(d-c[lo])/sl,x0=p[2*lo],y0=p[2*lo+1],x1=p[2*hi],y1=p[2*hi+1];
+  return [x0+(x1-x0)*f,y0+(y1-y0)*f,Math.atan2(y1-y0,x1-x0)];
+}
+function slice(poly,d0,d1){
+  const rev=d1<d0;if(rev)[d0,d1]=[d1,d0];
+  const out=[],a=at(poly,d0),b=at(poly,d1);out.push(a[0],a[1]);
+  for(let i=0;i<poly.c.length;i++){const ci=poly.c[i];if(ci>d0&&ci<d1)out.push(poly.p[2*i],poly.p[2*i+1])}
+  out.push(b[0],b[1]);
+  if(rev){const r=[];for(let i=out.length-2;i>=0;i-=2)r.push(out[i],out[i+1]);return r}
+  return out;
+}
+function project(poly,x,y,from){ // returns [dist along, distance off]
+  let best=[0,1e9],firstNear=null;const p=poly.p,n=poly.c.length;
+  for(let i=Math.max(0,from);i<n-1;i++){
+    const ax=p[2*i],ay=p[2*i+1],bx=p[2*i+2],by=p[2*i+3],dx=bx-ax,dy=by-ay,l2=dx*dx+dy*dy||1e-12;
+    let t=((x-ax)*dx+(y-ay)*dy)/l2;t=Math.max(0,Math.min(1,t));
+    const qx=ax+dx*t,qy=ay+dy*t,dd=Math.hypot(x-qx,y-qy),along=poly.c[i]+t*(poly.c[i+1]-poly.c[i]);
+    if(dd<best[1])best=[along,dd,i];
+    if(dd<0.4&&!firstNear)firstNear=true;
+    if(firstNear&&dd>1.5)break; // left the neighbourhood of the first near match
   }
-  const last = d.reports[d.reports.length - 1];
-  const recent = d.reports.slice(-30);
-  const max = Math.max(1, ...recent.map(r => r.aircraft));
-  const w = 300, h = 70, step = recent.length > 1 ? w / (recent.length - 1) : 0;
-  const pts = recent.map((r, i) => `${(i * step).toFixed(1)},${(h - 4 - (r.aircraft / max) * (h - 8)).toFixed(1)}`).join(' ');
-  el.innerHTML = `
-    <div class="stats">
-      <div class="stat"><div class="v">${last.aircraft}</div><div class="k">Aircraft</div></div>
-      <div class="stat"><div class="v">${last.ships}</div><div class="k">Naval ships</div></div>
-      <div class="stat"><div class="v">${last.crossed_median ?? '–'}</div><div class="k">Crossed median line / entered ADIZ</div></div>
-      <div class="stat"><div class="v">${last.official_ships ?? '–'}</div><div class="k">Official ships</div></div>
-    </div>
-    <p class="muted">Report for ${esc(last.date)}</p>
-    <svg class="trend" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="#3e9bff" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
-    <p class="muted">Aircraft per day, last ${recent.length} reports</p>` + src;
+  return best;
+}
+const ease=f=>0.6*f+0.4*(1-Math.cos(Math.PI*f))/2;
+
+/* ---------- state ---------- */
+let S=[],SI=new Map(),lines=[],adj=new Map(),land=null,labels=[],TT=[],MT=[],dow=taipeiNow().dow;
+const routeCache=new Map();let ttDay='';
+
+function addEdge(a,b,poly){if(!adj.has(a))adj.set(a,[]);if(!adj.has(b))adj.set(b,[]);adj.get(a).push({to:b,poly,fwd:true});adj.get(b).push({to:a,poly,fwd:false})}
+function route(a,b){
+  const key=a+'|'+b;if(routeCache.has(key))return routeCache.get(key);
+  let res=null;
+  if(adj.has(a)&&adj.has(b)){
+    const dist=new Map([[a,0]]),prev=new Map(),done=new Set(),q=[[0,a]];
+    while(q.length){q.sort((x,y)=>x[0]-y[0]);const [d,u]=q.shift();if(done.has(u))continue;done.add(u);if(u===b)break;
+      for(const e of adj.get(u)){const nd=d+e.poly.L;if(nd<(dist.get(e.to)??1e18)){dist.set(e.to,nd);prev.set(e.to,[u,e]);q.push([nd,e.to])}}}
+    if(prev.has(b)){const chain=[];let u=b;while(u!==a){const [pu,e]=prev.get(u);chain.push(e);u=pu}chain.reverse();
+      const xy=[];for(const e of chain){let p=e.poly.p;if(!e.fwd){const r=[];for(let i=p.length-2;i>=0;i-=2)r.push(p[i],p[i+1]);p=r}for(let i=xy.length?2:0;i<p.length;i++)xy.push(p[i])}
+      res=mkPoly(xy);}
+  }
+  if(!res){const A=S[a],B=S[b];if(A&&B)res=mkPoly([A.x,A.y,B.x,B.y])}
+  routeCache.set(key,res);return res;
+}
+
+function build(st,ln,landj){
+  S=st.filter(s=>isFinite(s.lon)&&isFinite(s.lat)).map((s,i)=>{const [x,y]=P(s.lon,s.lat);return {...s,x,y,i,stops:0,deps:[],lines:[]}});
+  S.forEach(s=>SI.set(s.id,s.i));
+  for(const l of ln){
+    const xy=[];for(const [lo,la] of l.path)xy.push(...P(lo,la));
+    const poly=mkPoly(xy),path=new Path2D();
+    for(let i=0;i<xy.length;i+=2)i?path.lineTo(xy[i],xy[i+1]):path.moveTo(xy[0],xy[1]);
+    const sids=l.stations.map(id=>SI.get(id)).filter(v=>v!=null),ds=[];
+    let from=0;
+    for(const si of sids){const r=project(poly,S[si].x,S[si].y,from);ds.push(r[0]);from=r[2]??from;S[si].lines.push(l)}
+    for(let i=1;i<sids.length;i++)addEdge(sids[i-1],sids[i],mkPoly(slice(poly,ds[i-1],ds[i])));
+    lines.push({...l,poly,path,sids,ds,grp:grpOf(l.sys)});
+  }
+  if(landj){
+    const path=new Path2D();
+    for(const f of landj.features){
+      const g=f.geometry,polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;let best=null,ba=0;
+      for(const poly of polys)for(const ring of poly){
+        let a=0,cx=0,cy=0;const pts=ring.map(([lo,la])=>P(lo,la));
+        pts.forEach(([x,y],i)=>{i?path.lineTo(x,y):path.moveTo(x,y);const [x2,y2]=pts[(i+1)%pts.length],cr=x*y2-x2*y;a+=cr;cx+=(x+x2)*cr;cy+=(y+y2)*cr});
+        path.closePath();
+        if(Math.abs(a)>ba){ba=Math.abs(a);best=[cx/(3*a),cy/(3*a)]}
+      }
+      if(best&&ba>60)labels.push({x:best[0],y:best[1],t:f.properties.name_en||'',zh:f.properties.name_zh||'',area:ba});
+    }
+    land=path;
+  }
+}
+
+/* ---------- timetable trains ---------- */
+function clsOf(c){c=String(c||'');if(/Puyuma|Taroko|EMU3000|Tze|Limited/i.test(c))return ['exp','#ff4d61'];if(/Chu|Fu-?Hsing|Express/i.test(c))return ['mid','#ffb21e'];return ['loc','#63b3ff']}
+function addTT(j,sys){
+  if(!j?.trains)return;
+  for(const t of j.trains){
+    if(sys==='THSR'&&t.days&&t.days.length===7&&t.days[dow]==='0')continue;
+    const st=[];for(const [id,a,d] of t.stops){const s=SI.get(id);if(s==null)continue;const A=a??d,D=d??a;if(A==null)continue;st.push({s,a:A,d:Math.max(A,D)})}
+    if(st.length<2)continue;
+    const [k,c]=sys==='THSR'?['hsr','#ff7a1a']:clsOf(t.cls);
+    const tr={sys,grp:sys,no:t.no,cls:sys==='THSR'?'High Speed Rail':(t.cls||'Train'),zh:t.zh||'',color:c,kind:k,st,t0:st[0].d,t1:st[st.length-1].a,legs:[],delay:0};
+    TT.push(tr);
+    st.forEach((x,i)=>{S[x.s].stops++;if(i<st.length-1)S[x.s].deps.push([x.d,TT.length-1,i])});
+  }
+}
+function posTT(tr,t){
+  t-=tr.delay;
+  if(t<tr.t0||t>tr.t1)return null;
+  const st=tr.st;
+  for(let i=1;i<st.length;i++){
+    const p=st[i-1],s=st[i];
+    if(t<=p.d){const S0=S[p.s];return {x:S0.x,y:S0.y,a:tr.ang||0,i:i-1,dwell:true}}
+    if(t<s.a){
+      const poly=tr.legs[i-1]||(tr.legs[i-1]=route(p.s,s.s));if(!poly)return null;
+      const f=(t-p.d)/Math.max(1,s.a-p.d),q=at(poly,ease(f)*poly.L);tr.ang=q[2];
+      return {x:q[0],y:q[1],a:q[2],i,dwell:false,v:poly.L/Math.max(1,s.a-p.d)*3600};
+    }
+  }
+  const L=st[st.length-1];return {x:S[L.s].x,y:S[L.s].y,a:tr.ang||0,i:st.length-1,dwell:true};
+}
+
+/* ---------- metro trips ---------- */
+function buildMetro(svc){
+  if(!svc)return;
+  const byLine=new Map(svc.map(s=>[s.line,s]));
+  const mkDeps=(t,last,hw)=>{const deps=[];t=t??21600;last=last??86400;
+    while(t<=last&&deps.length<2000){deps.push(t);let h=600;for(const [a,b,hh] of hw||[])if(t>=a&&t<b){h=hh;break}t+=Math.max(60,h)}return deps};
+  const push=(l,idx,run,dw,deps,sv,label)=>{
+    const n=idx.length,mk=r=>{const a=[0];for(let i=0;i<n-1;i++)a.push(a[i]+(i?dw:0)+r[i]);return a};
+    const arrF=mk(run),arrR=mk(run.slice().reverse()),dsx=idx.map(i=>l.ds[i]);
+    MT.push({l,idx,D:[dsx,dsx.slice().reverse()],arr:[arrF,arrR],dw,dur:Math.max(arrF[n-1],arrR[n-1]),deps,sys:l.sys,grp:'METRO',color:l.color||SYS[l.sys]?.c||'#fff',approx:!!sv.approx,hw:sv.headway||[],label});
+  };
+  for(const l of lines){
+    const sv=byLine.get(l.id);if(!sv||l.sids.length<2)continue;
+    const n=l.sids.length,dw=sv.dwell??25;
+    let run=Array.isArray(sv.run)&&sv.run.length===n-1?sv.run.slice():null;
+    if(!run){const tot=(sv.trip_min||n*2)*60-dw*(n-2),seg=[];for(let i=1;i<n;i++)seg.push(Math.max(0.05,l.ds[i]-l.ds[i-1]));const sum=seg.reduce((a,b)=>a+b,0);run=seg.map(x=>Math.max(40,tot*x/sum))}
+    const all=l.sids.map((_,i)=>i);
+    push(l,all,run,dw,[mkDeps(sv.first,sv.last,sv.headway),mkDeps(sv.rev_first??sv.first,sv.rev_last??sv.last,sv.headway)],sv,'');
+    const ex=sv.express;
+    if(ex?.stops?.length>1){
+      const idx=ex.stops.map(id=>l.sids.indexOf(SI.get(id))).filter(i=>i>=0);
+      if(idx.length>1){
+        const xdw=40,seg=[];for(let i=1;i<idx.length;i++){let s=0;for(let j=idx[i-1];j<idx[i];j++)s+=run[j];seg.push(s)}
+        const a13=idx.findIndex(i=>l.sids[i]===SI.get('TYMC-A13'));
+        let f=1;if(ex.trip_min_A1_A13&&a13>0){const base=seg.slice(0,a13).reduce((a,b)=>a+b,0);f=Math.max(0.5,(ex.trip_min_A1_A13*60-xdw*(a13-1))/base)}
+        const hw=ex.headway||sv.headway;
+        push(l,idx,seg.map(x=>x*f),xdw,[mkDeps(ex.first,ex.last,hw),mkDeps(ex.first,ex.last,hw)],{...sv,headway:hw},'Express');
+      }
+    }
+  }
+}
+function posMT(m,e,dir){ // e: seconds since departure; i = index (in travel order) of current/next stop
+  const arr=m.arr[dir],D=m.D[dir],n=arr.length;
+  for(let i=0;i<n-1;i++){
+    const depI=arr[i]+(i?m.dw:0);
+    if(e<depI)return {d:D[i],i,dwell:true};
+    if(e<arr[i+1]){const f=(e-depI)/Math.max(1,arr[i+1]-depI);return {d:D[i]+(D[i+1]-D[i])*ease(f),i:i+1,dwell:false}}
+  }
+  return null;
+}
+
+/* ---------- view ---------- */
+let W=0,H=0,dpr=1,V={k:2,x:0,y:0},dirty=true,anim=null;
+const kMin=()=>Math.min(W,H)/700,kMax=3000;
+function resize(){dpr=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;bg.width=cv.width;bg.height=cv.height;dirty=true}
+const bg=document.createElement('canvas'),bx=bg.getContext('2d');
+function fitBounds(lo0,la0,lo1,la1,inst){
+  const [x0,y0]=P(lo0,la1),[x1,y1]=P(lo1,la0);
+  let padL=W>900?360:16,padB=90,padT=20,padR=W>900?170:16;
+  if(W<=640){padT=$('#left').getBoundingClientRect().bottom+6;padB=H-$('#ctl').getBoundingClientRect().top+6}
+  const k=Math.min((W-padL-padR)/(x1-x0),(H-padT-padB)/(y1-y0));
+  const T={k,x:padL+(W-padL-padR)/2-k*(x0+x1)/2,y:padT+(H-padT-padB)/2-k*(y0+y1)/2};
+  if(inst){V=T;dirty=true}else flyTo(T);
+}
+function flyTo(T){const A={...V},t0=performance.now(),dur=matchMedia('(prefers-reduced-motion:reduce)').matches?1:900;
+  const cA=[(W/2-A.x)/A.k,(H/2-A.y)/A.k],cB=[(W/2-T.x)/T.k,(H/2-T.y)/T.k];
+  anim=now=>{let f=Math.min(1,(now-t0)/dur);f=f<.5?4*f*f*f:1-(-2*f+2)**3/2;
+    const k=Math.exp(Math.log(A.k)+(Math.log(T.k)-Math.log(A.k))*f),cx=cA[0]+(cB[0]-cA[0])*f,cy=cA[1]+(cB[1]-cA[1])*f;
+    V={k,x:W/2-cx*k,y:H/2-cy*k};dirty=true;if(f>=1)anim=null}}
+function zoomAt(f,sx,sy){const k=Math.max(kMin(),Math.min(kMax,V.k*f));const r=k/V.k;V={k,x:sx-(sx-V.x)*r,y:sy-(sy-V.y)*r};dirty=true;anim=null}
+
+/* ---------- static layer ---------- */
+function drawBg(){
+  const c=bx,k=V.k;
+  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,bg.width,bg.height);
+  c.setTransform(dpr*k,0,0,dpr*k,dpr*V.x,dpr*V.y);
+  if(land){
+    c.fillStyle='#111c27';c.fill(land,'evenodd');
+    c.strokeStyle='#22354a';c.lineWidth=0.8/k;c.stroke(land);
+  }
+  c.lineCap='round';c.lineJoin='round';
+  for(const l of lines){
+    if(!show[l.grp])continue;
+    const s=SYS[l.sys]||SYS.TRA,w=l.grp==='METRO'?(k<8?1.1:k<40?2:3):l.sys==='THSR'?(k<6?2:3):(k<6?1.2:k<40?1.8:2.6);
+    c.strokeStyle=l.sys==='TRA'?'#3d6fae':(l.color||s.c);c.globalAlpha=l.sys==='TRA'?.85:.75;
+    c.lineWidth=w/k;c.stroke(l.path);
+  }
+  c.globalAlpha=1;c.setTransform(dpr,0,0,dpr,0,0);
+  // stations
+  const showSt=k>=5;
+  if(showSt){
+    for(const s of S){const g=grpOf(s.sys);if(!show[g])continue;if(g==='METRO'&&k<14)continue;if(s.sys==='TRA'&&k<12&&s.stops<60)continue;
+      const x=s.x*k+V.x,y=s.y*k+V.y;if(x<-10||y<-10||x>W+10||y>H+10)continue;
+      const r=s.sys==='THSR'?3.6:k>60?3.2:2.2;c.beginPath();c.arc(x,y,r,0,7);c.fillStyle='#071019';c.fill();c.lineWidth=1.4;c.strokeStyle=s.sys==='TRA'?'#8cc2ff':(s.lines[0]?.color||SYS[s.sys]?.c||'#fff');c.stroke()}
+  }
+  // labels
+  const occ=[];const fits=(x,y,w,h)=>{for(const o of occ)if(x<o[0]+o[2]&&x+w>o[0]&&y<o[1]+o[3]&&y+h>o[1])return false;occ.push([x,y,w,h]);return true};
+  c.textBaseline='middle';
+  c.textAlign='left';
+  const cand=S.filter(s=>show[grpOf(s.sys)]).map(s=>{let imp=s.sys==='THSR'?1000:s.sys==='TRA'?s.stops:(k>=22?50+s.lines.length*20:-1);return [imp,s]}).filter(a=>a[0]>=(k<3?400:k<6?150:k<12?60:k<22?15:0)).sort((a,b)=>b[0]-a[0]);
+  for(const [,s] of cand){const x=s.x*k+V.x+7,y=s.y*k+V.y;if(x<-50||y<-20||x>W+50||y>H+20)continue;
+    const big=s.sys==='THSR'||s.stops>300;c.font=(big?'700 13px':'500 12px')+' "Noto Sans TC",sans-serif';
+    const t=s.zh+(k>10||big?'  '+s.en:''),w=c.measureText(t).width;
+    if(!fits(x-2,y-9,w+4,18))continue;
+    c.lineWidth=3;c.strokeStyle='rgba(7,16,25,.9)';c.strokeText(t,x,y);c.fillStyle=s.sys==='THSR'?'#ffc79c':'#dbe6f2';c.fillText(t,x,y)}
+  if(k<9){c.font='500 12px "Noto Sans TC",sans-serif';c.fillStyle='rgba(143,162,184,.5)';c.textAlign='center';
+    for(const L of labels.slice().sort((a,b)=>b.area-a.area)){const x=L.x*k+V.x,y=L.y*k+V.y,w=c.measureText(L.t).width;if(L.area*k*k<2500)continue;if(fits(x-w/2,y-8,w,16))c.fillText(L.t,x,y)}}
+  dirty=false;
+}
+
+/* ---------- TSMC + PLA ---------- */
+let SITES=[],siteNote='';
+const siteCol=t=>t==='Packaging'?'#f5a524':'#e5484d';
+function syncPla(){$('#pla').style.display=show.PLA?'':'none'}
+async function loadExtras(){
+  try{const d=await (await fetch('data/tsmc.json')).json();siteNote=d.note||'';SITES=d.sites.map(s=>{const [x,y]=P(s.lng,s.lat);return {...s,x,y}})}catch(e){console.warn('tsmc',e)}
+  try{const d=await (await fetch('data/sorties.json')).json(),el=$('#plabody');
+    const src=`<p class="m">Source: <a href="${esc(d.source_url)}" target="_blank" rel="noopener">${esc(d.source)}</a>. ${esc(d.note)}</p>`;
+    if(!d.reports.length){el.innerHTML='<p class="m">No reports loaded yet.</p>'+src;return}
+    const last=d.reports[d.reports.length-1],rc=d.reports.slice(-30),mx=Math.max(1,...rc.map(r=>r.aircraft)),w=300,h=60,st=rc.length>1?w/(rc.length-1):0;
+    const pts=rc.map((r,i)=>`${(i*st).toFixed(1)},${(h-4-r.aircraft/mx*(h-8)).toFixed(1)}`).join(' ');
+    el.innerHTML=`<div class="st"><div><b class="num">${last.aircraft}</b><span>Aircraft</span></div><div><b class="num">${last.ships}</b><span>Naval ships</span></div><div><b class="num">${last.crossed_median??'–'}</b><span>Crossed median line / ADIZ</span></div><div><b class="num">${last.official_ships??'–'}</b><span>Official ships</span></div></div><p class="m">Report for ${esc(last.date)}</p><svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="#3e9bff" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`+src;
+  }catch(e){console.warn('pla',e);$('#plabody').innerHTML='<p class="m">PLA data unavailable.</p>'}
+}
+
+/* ---------- 3D train models (three.js, loaded on demand) ---------- */
+const K3D=200;
+const GL={on:false,cv:null,hide(){if(this.cv)this.cv.style.display='none'},render(){}};
+function modelType(o){
+  if(o.tr){const t=o.tr,c=String(t.cls||'');
+    if(t.sys==='THSR')return 'thsr';
+    if(/Taroko|Puyuma/i.test(c))return 'tilt';
+    if(/EMU3000/i.test(c))return 'emu3000';
+    if(/Tze|Limited|Chu|Fu-?Hsing|Express|Special/i.test(c))return 'loco';
+    return 'commuter';}
+  const s=o.mt.sys;return s==='TRTC'?'metro6':(s==='NTMC'||s==='TYMC'||s==='KRTC')?'metro4':'lrt';
+}
+const MODEL_NAMES={thsr:'High-speed train',tilt:'Tilting express EMU',emu3000:'EMU3000 commuter-express',loco:'Loco-hauled express',commuter:'Commuter EMU',metro6:'Metro, 6 cars',metro4:'Metro, 4 cars',lrt:'Light rail, 2 cars'};
+import('https://unpkg.com/three@0.160.0/build/three.module.js').then(T=>{
+  const cv3=document.createElement('canvas');cv3.id='gl';cv3.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;display:none';
+  cv.after(cv3);GL.cv=cv3;
+  const ren=new T.WebGLRenderer({canvas:cv3,antialias:true,alpha:true});ren.setClearColor(0x000000,0);
+  const scene=new T.Scene();scene.add(new T.AmbientLight(0xffffff,1.25));
+  const dl=new T.DirectionalLight(0xffffff,1.9);dl.position.set(-.5,-.9,1.3);scene.add(dl);
+  const cam=new T.OrthographicCamera(0,1,1,0,-3000,3000);
+  const mats=new Map(),mat=c=>{c=typeof c==='string'?c:'#'+c.toString(16).padStart(6,'0');if(!mats.has(c))mats.set(c,new T.MeshLambertMaterial({color:c}));return mats.get(c)};
+  const box=(l,w,h,col,x,y,z)=>{const m=new T.Mesh(new T.BoxGeometry(l,w,h),mat(col));m.position.set(x,y,z+h/2);return m};
+  function wedge(l,w,h,slant,taper,col,dir){
+    const g=new T.BoxGeometry(l,w,h),p=g.attributes.position;
+    for(let i=0;i<p.count;i++){const x=p.getX(i);if(x*dir>0){p.setY(i,p.getY(i)*(1-taper));if(p.getZ(i)>0)p.setX(i,x-dir*slant)}}
+    p.needsUpdate=true;g.computeVertexNormals();const m=new T.Mesh(g,mat(col));m.position.z=h/2;return m}
+  const SPEC={
+    thsr:{n:12,l:25,w:4.4,h:3.9,slant:12,taper:.55,cab:true},
+    tilt:{n:8,l:20.5,w:4.4,h:4.0,slant:6,taper:.35,cab:true},
+    emu3000:{n:8,l:20.5,w:4.5,h:4.1,slant:2.5,taper:.18,cab:true},
+    commuter:{n:8,l:20,w:4.5,h:4.1,slant:.8,taper:.08,cab:true},
+    loco:{n:10,l:20.5,w:4.4,h:4.0,loco:true},
+    metro6:{n:6,l:19,w:4.2,h:3.9,slant:1.8,taper:.12,cab:true},
+    metro4:{n:4,l:19,w:4.2,h:3.9,slant:1.8,taper:.12,cab:true},
+    lrt:{n:2,l:15,w:4,h:3.7,slant:2,taper:.15,cab:true}};
+  function car(sp,col,front,rear){
+    const g=new T.Group(),{l,w,h}=sp,z0=.9,bh=h-z0;
+    let body;
+    if(front&&sp.cab){body=wedge(l,w,bh,sp.slant,sp.taper,col,1)}
+    else if(rear&&sp.cab){body=wedge(l,w,bh,sp.slant,sp.taper,col,-1)}
+    else body=box(l,w,bh,col,0,0,0);
+    body.position.z+=z0;g.add(body);
+    let bl=l-1,bx=0;if(front&&sp.cab){bl=l-sp.slant-1;bx=-sp.slant/2}else if(rear&&sp.cab){bl=l-sp.slant-1;bx=sp.slant/2}
+    g.add(box(bl,w+.1,bh*.3,'#16222e',bx,0,z0+bh*.5));
+    g.add(box(l-.4,w+.06,.4,'#f2f5f8',0,0,z0+.15));
+    g.add(box(l-.8,w*.72,.3,'#e3e9ef',0,0,z0+bh));
+    g.add(box(l-4,w*.8,z0,'#20262d',0,0,0));
+    return g}
+  function loco(sp,col){
+    const g=new T.Group(),l=17,w=sp.w,h=4.5,dark=new T.Color(col).multiplyScalar(.55).getStyle();
+    g.add(box(l,w,h-.9,dark,0,0,.9));g.add(box(l-4,w*.8,.9,'#20262d',0,0,0));
+    g.add(box(.4,w*.8,1.2,'#16222e',l/2-.2,0,.9+(h-.9)*.55));g.add(box(l*.55,w*.6,.3,'#c9d1d9',-1,0,h));g.add(box(l-.4,w+.06,.35,'#f2f5f8',0,0,1.05));
+    return g}
+  const templates=new Map();
+  function template(type,col){
+    const key=type+col;if(templates.has(key))return templates.get(key);
+    const sp=SPEC[type],g=new T.Group(),gap=.6;let lens=[];
+    if(sp.loco){lens=[17,...Array(sp.n-1).fill(sp.l)]}else lens=Array(sp.n).fill(sp.l);
+    const total=lens.reduce((a,b)=>a+b,0)+gap*(lens.length-1);let x=total/2;
+    lens.forEach((l,i)=>{const c=(sp.loco&&i===0)?loco(sp,col):car(sp,col,!sp.loco&&i===0,!sp.loco&&i===lens.length-1);c.position.x=x-l/2;g.add(c);x-=l+gap});
+    templates.set(key,g);return g}
+  const pool=new Map();let stamp=0,SW=0,SH=0,SD=0;
+  const SHEAR=new T.Matrix4().set(1,0,0,0, 0,1,.9,0, 0,0,1,0, 0,0,0,1),M1=new T.Matrix4(),M2=new T.Matrix4(),M3=new T.Matrix4();
+  GL.render=function(list,k){
+    if(!list.length){this.hide();return}
+    if(SW!==W||SH!==H||SD!==dpr){SW=W;SH=H;SD=dpr;ren.setPixelRatio(dpr);ren.setSize(W,H,false);cam.right=W;cam.top=H;cam.updateProjectionMatrix()}
+    cv3.style.display='block';stamp++;
+    const cx=W/2,cy=H/2;
+    list=list.slice().sort((a,b)=>((a.sx-cx)**2+(a.sy-cy)**2)-((b.sx-cx)**2+(b.sy-cy)**2)).slice(0,60);
+    const sc=k/1000*3;
+    for(const o of list){
+      const kk=key(o);let e=pool.get(kk);const type=modelType(o),col=o.tr?o.tr.color:o.mt.color;
+      if(!e||e.tk!==type+col){if(e)scene.remove(e.g);e={g:template(type,col).clone(),tk:type+col};e.g.matrixAutoUpdate=false;scene.add(e.g);pool.set(kk,e)}
+      e.stamp=stamp;e.g.visible=true;
+      M1.makeTranslation(o.sx,H-o.sy,0);M2.makeRotationZ(-(o.q.a||0));M3.makeScale(sc,sc*1.7,sc*1.5);
+      e.g.matrix.copy(M1).multiply(SHEAR).multiply(M2).multiply(M3);e.g.matrixWorldNeedsUpdate=true;
+    }
+    for(const [kk,e] of pool)if(e.stamp!==stamp){e.g.visible=false;if(stamp-e.stamp>600){scene.remove(e.g);pool.delete(kk)}}
+    ren.render(scene,cam);
+  };
+  GL.on=true;dirty=true;
+}).catch(e=>console.warn('3D models unavailable:',e));
+
+/* ---------- clock ---------- */
+let simT=taipeiNow().sec,speed=1,live=true,lastReal=performance.now();
+if(simT<14400)simT+=DAY;
+const speeds=[1,30,120,600];
+$('#speeds').innerHTML=speeds.map(s=>`<button data-s="${s}" aria-pressed="${s===1}">${s}×</button>`).join('');
+$('#speeds').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;speed=+b.dataset.s;live=false;syncCtl()});
+$('#now').addEventListener('click',()=>{live=true;speed=1;simT=taipeiNow().sec;if(simT<14400)simT+=DAY;syncCtl()});
+$('#scrub').addEventListener('input',e=>{simT=+e.target.value;live=false;syncCtl()});
+function syncCtl(){$('#now').setAttribute('aria-pressed',live);document.querySelectorAll('#speeds button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.s===speed));
+  $('#mode').className=live?'':'sim';$('#modet').textContent=live?(delayOn?'Live · TRA delays on':'Live · Taipei time'):`Replay at ${speed}×`}
+
+/* ---------- frame ---------- */
+let drawn=[],hover=null,follow=null,lastCounts='';
+function frame(now){
+  const dt=(now-lastReal)/1000;lastReal=now;
+  if(live){simT=taipeiNow().sec;if(simT<14400)simT+=DAY}else{simT+=dt*speed;if(simT>100800)simT=14400}
+  if(anim)anim(now);
+  const k=V.k;
+  // follow
+  const fpos=[];
+  drawn=[];const cnt={TRA:0,THSR:0,TRTC:0,NTMC:0,TYMC:0,TMRT:0,KRTC:0};
+  const tc=[simT,simT-DAY,simT+DAY];
+  for(const tr of TT){
+    let q=null,tt=0;for(const t of tc){q=posTT(tr,t);if(q){tt=t;break}}
+    if(!q)continue;cnt[tr.sys]++;
+    if(!show[tr.grp])continue;
+    drawn.push({tr,q,t:tt});
+  }
+  for(const m of MT){
+    for(const base of [simT,simT-DAY])for(const dir of [0,1]){
+      const d=m.deps[dir];let lo=0,hi=d.length;const from=base-m.dur;while(lo<hi){const mid=(lo+hi)>>1;if(d[mid]<from)lo=mid+1;else hi=mid}
+      for(let i=lo;i<d.length&&d[i]<=base;i++){
+        const r=posMT(m,base-d[i],dir);if(!r)continue;cnt[m.sys]++;
+        if(!show.METRO)continue;
+        const q=at(m.l.poly,r.d);drawn.push({mt:m,dir,dep:d[i],r,q:{x:q[0],y:q[1],a:q[2]+(dir?Math.PI:0)},t:base});
+      }
+    }
+  }
+  if(follow){const f=drawn.find(o=>key(o)===follow.key);if(f){const tx=W/2-f.q.x*k,ty=(W<640?H*0.68:H/2)-f.q.y*k;V.x+=(tx-V.x)*.12;V.y+=(ty-V.y)*.12;dirty=true;follow.o=f}}
+  if(dirty)drawBg();
+  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);ctx.drawImage(bg,0,0);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const cap=k>=28,g3=GL.on&&k>=K3D,gl3=[];
+  for(const o of drawn){
+    const x=o.q.x*k+V.x,y=o.q.y*k+V.y;o.sx=x;o.sy=y;
+    if(x<-300||y<-300||x>W+300||y>H+300)continue;
+    const col=o.tr?o.tr.color:o.mt.color,isH=o.tr&&o.tr.sys==='THSR';
+    if(g3){gl3.push(o);continue}
+    if(x<-30||y<-30||x>W+30||y>H+30)continue;
+    if(cap){
+      const len=Math.max(10,(isH?0.3:o.tr?0.2:0.12)*k),wd=Math.max(4,Math.min(9,k*0.02+3));
+      ctx.save();ctx.translate(x,y);ctx.rotate(o.q.a||0);
+      ctx.fillStyle=col;ctx.strokeStyle='#071019';ctx.lineWidth=1.2;ctx.beginPath();ctx.roundRect(-len/2,-wd/2,len,wd,wd/2);ctx.fill();ctx.stroke();
+      ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(len/2-wd/2,0,wd*0.22,0,7);ctx.fill();ctx.restore();
+    }else{
+      const sz=(isH?9:o.tr?7:6)*Math.min(1.6,Math.max(.8,Math.sqrt(k/4)));
+      ctx.globalAlpha=o.mt&&k<8?.6:1;ctx.beginPath();ctx.arc(x,y,sz/2,0,7);ctx.fillStyle=col;ctx.fill();ctx.lineWidth=1;ctx.strokeStyle='#071019';ctx.stroke();ctx.globalAlpha=1;
+    }
+  }
+  if(g3)GL.render(gl3,k);else GL.hide();
+  if(show.TSMC){
+    const r=k<4?6:k<12?7:9;ctx.font='600 12px "Noto Sans TC",sans-serif';ctx.textBaseline='middle';ctx.textAlign='left';
+    for(const s of SITES){const x=s.x*k+V.x,y=s.y*k+V.y;s.sx=x;s.sy=y;if(x<-40||y<-40||x>W+40||y>H+40)continue;
+      ctx.beginPath();ctx.moveTo(x,y-r);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r,y);ctx.closePath();ctx.fillStyle=siteCol(s.type);ctx.fill();ctx.lineWidth=1.6;ctx.strokeStyle='#071019';ctx.stroke();
+      if(k>=7){const t='TSMC '+s.name;ctx.lineWidth=3;ctx.strokeStyle='rgba(7,16,25,.9)';ctx.strokeText(t,x+r+5,y);ctx.fillStyle='#ffd9da';ctx.fillText(t,x+r+5,y)}}
+  }
+  ctx.globalCompositeOperation='source-over';
+  const hl=hover||follow?.o;
+  if(hl){if(hl.site){ctx.beginPath();ctx.arc(hl.site.sx,hl.site.sy,14,0,7);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke()}
+    else if(hl.sx!=null){const t=drawn.find(o=>key(o)===key(hl));if(t){ctx.beginPath();ctx.arc(t.sx,t.sy,g3?34:cap?16:11,0,7);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke()}}}
+  // HUD
+  $('#clk').textContent=hms(simT);
+  if(document.activeElement!==$('#scrub'))$('#scrub').value=simT;
+  const total=Object.values(cnt).reduce((a,b)=>a+b,0),cs=JSON.stringify(cnt);
+  if(cs!==lastCounts){lastCounts=cs;$('#tot').textContent=total.toLocaleString('en');
+    const rows=[['High speed',cnt.THSR,'#ff7a1a'],['Railway',cnt.TRA,'#63b3ff'],['Taipei Metro',cnt.TRTC+cnt.NTMC,'#e3002c'],['Taoyuan',cnt.TYMC,'#8246af'],['Taichung',cnt.TMRT,'#8cc540'],['Kaohsiung',cnt.KRTC,'#f39800']];
+    const mx=Math.max(1,...rows.map(r=>r[1]));
+    $('#counts').innerHTML=rows.map(([n,v,c])=>`<div><span>${n}</span><s style="width:${Math.max(2,v/mx*100)}%;background:${c}"></s><em class="num">${v}</em></div>`).join('')}
+  if(follow&&follow.o)renderPanel();
+  if(hover)showTip(hover,lastPointer);
+  requestAnimationFrame(frame);
+}
+const mtIds=(m,dir)=>{const a=m.idx.map(i=>m.l.sids[i]);return dir?a.reverse():a};
+const key=o=>o.site?'s'+o.site.name:o.tr?'t'+o.tr.sys+o.tr.no:'m'+o.mt.l.id+o.dir+o.dep;
+
+/* ---------- info ---------- */
+const nm=si=>S[si]?`${S[si].zh} ${S[si].en}`:'';
+function info(o){
+  if(o.site){const s=o.site;return {title:'TSMC '+esc(s.name),sub:esc(s.city),line:esc(s.info),extra:esc(s.type==='Packaging'?'Advanced packaging':'Wafer fab'),col:siteCol(s.type)}}
+  if(o.tr){const tr=o.tr,st=tr.st,i=Math.min(o.q.i,st.length-1),nx=st[o.q.dwell?Math.min(i+1,st.length-1):i];
+    const eta=Math.round((nx.a+tr.delay-o.t)/60);
+    return {title:`${tr.sys==='THSR'?'THSR':esc(tr.cls)} ${esc(tr.no)}`,sub:`${esc(nm(st[0].s))} → ${esc(nm(st[st.length-1].s))}`,
+      line:o.q.dwell&&i===st.length-1?'Arrived':`${o.q.dwell?'At '+esc(nm(st[i].s))+' · next ':'Next '}${esc(nm(nx.s))} at ${hm(nx.a+tr.delay)}${eta>=0?` (${eta} min)`:''}`,
+      extra:(GL.on&&V.k>=K3D?MODEL_NAMES[modelType(o)]+' · ':'')+(o.q.v&&!o.q.dwell?`${Math.round(o.q.v)} km/h average on this leg`:'')+(tr.delay?` · ${Math.round(tr.delay/60)} min late`:''),col:tr.color}}
+  const m=o.mt,l=m.l,ids=mtIds(m,o.dir),n=ids.length;
+  return {title:`${esc(l.en||l.zh)}${m.label?' '+m.label:''}`,sub:`toward ${esc(nm(ids[n-1]))}`,line:`${o.r.dwell?'At':'Next'} ${esc(nm(ids[Math.min(o.r.i,n-1)]))}`,extra:`${esc(SYS[l.sys]?.en||l.sys)} · position from frequency${m.approx?', approximate':''}`,col:m.color}
+}
+let lastPointer=[0,0];
+function showTip(o,[x,y]){const t=$('#tip'),f=info(o);
+  t.innerHTML=`<b><span class="tag" style="background:${f.col}"></span>${f.title}</b><div>${f.sub}</div><div>${f.line}</div>${f.extra?`<div class="m">${f.extra}</div>`:''}`;
+  t.classList.add('on');const r=t.getBoundingClientRect();t.style.left=Math.min(W-r.width-8,x+16)+'px';t.style.top=Math.max(8,Math.min(H-r.height-8,y+16))+'px'}
+function hideTip(){$('#tip').classList.remove('on')}
+function pick(x,y){
+  if(show.TSMC)for(const s of SITES){if(s.sx!=null&&(s.sx-x)**2+(s.sy-y)**2<13*13)return {site:s}}
+  const R=GL.on&&V.k>=K3D?36:14;let best=null,bd=R*R;for(const o of drawn){if(o.sx==null)continue;const d=(o.sx-x)**2+(o.sy-y)**2;if(d<bd){bd=d;best=o}}return best}
+function sitePanel(s){follow=null;panelKey='';
+  $('#ph').innerHTML=`<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${siteCol(s.type)};margin-right:8px"></span>TSMC ${esc(s.name)}`;
+  $('#pp').textContent=`${s.city} · ${s.type==='Packaging'?'Advanced packaging':'Wafer fab'}`;
+  $('#plist').innerHTML=`<li style="grid-template-columns:1fr"><span>${esc(s.info)}</span></li><li style="grid-template-columns:1fr"><small>${esc(siteNote)}</small></li>`;
+  $('#panel').classList.add('on')}
+function pickSt(x,y){let best=null,bd=12*12;for(const s of S){if(!show[grpOf(s.sys)])continue;const sx=s.x*V.k+V.x,sy=s.y*V.k+V.y,d=(sx-x)**2+(sy-y)**2;if(d<bd){bd=d;best=s}}return V.k>=5?best:null}
+
+let panelKey='';
+function centerCur(){const l=$('#plist'),c=l.querySelector('.cur')||l.querySelector('li:not(.past)');if(c)l.scrollTop=c.offsetTop-l.offsetTop-l.clientHeight/2+c.offsetHeight/2}
+function renderPanel(){
+  const o=follow.o,tr=o.tr;
+  if(tr){const k2='t'+tr.no+o.q.i+o.q.dwell;if(k2===panelKey)return;panelKey=k2;
+    $('#ph').innerHTML=`<span class="tag" style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${tr.color};margin-right:8px"></span>${tr.sys==='THSR'?'THSR':esc(tr.cls)} ${esc(tr.no)}`;
+    $('#pp').textContent=`${nm(tr.st[0].s)} → ${nm(tr.st[tr.st.length-1].s)}`+(tr.delay?` · ${Math.round(tr.delay/60)} min late`:'');
+    const ci=o.q.dwell?o.q.i:o.q.i;
+    $('#plist').innerHTML=tr.st.map((s,i)=>`<li class="${i<ci||(i===ci&&!o.q.dwell)?'past':i===ci?'cur':''}"><span class="num">${hm((i?s.a:s.d)+tr.delay)}</span><i></i><span>${esc(S[s.s].zh)} <small>${esc(S[s.s].en)}</small></span><span></span></li>`).join('');
+    $('#panel').classList.add('on');centerCur();
+  }else{const m=o.mt,l=m.l,k2='m'+l.id+o.dir+o.dep+o.r.i;if(k2===panelKey)return;panelKey=k2;
+    const ids=mtIds(m,o.dir),ci=Math.min(o.r.i,ids.length-1);
+    $('#ph').innerHTML=`<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${m.color};margin-right:8px"></span>${esc(l.en||l.zh)}${m.label?' '+m.label:''}`;
+    $('#pp').textContent=`toward ${nm(ids[ids.length-1])} · times estimated from frequency`;
+    $('#plist').innerHTML=ids.map((si,i)=>{const arr=o.dep+m.arr[o.dir][i];return `<li class="${i<ci?'past':i===ci?'cur':''}"><span class="num">${hm(arr)}</span><i></i><span>${esc(S[si].zh)} <small>${esc(S[si].en)}</small></span><span></span></li>`}).join('');
+    $('#panel').classList.add('on');centerCur();}
+  $('#panel').classList.add('on');
+}
+function stationPanel(s){
+  follow=null;panelKey='';
+  $('#ph').textContent=`${s.zh} ${s.en}`;
+  $('#pp').textContent=s.lines.map(l=>l.en||l.zh).filter((v,i,a)=>a.indexOf(v)===i).slice(0,4).join(' · ');
+  const t=simT%DAY;let rows=[];
+  if(s.deps.length){const up=s.deps.map(([d,ti,si])=>[((d+TT[ti].delay-t)%DAY+DAY)%DAY,d,TT[ti]]).sort((a,b)=>a[0]-b[0]).slice(0,12);
+    rows=up.map(([,d,tr])=>`<li><span class="num">${hm(d+tr.delay)}</span><i style="color:${tr.color}"></i><span>${tr.sys==='THSR'?'THSR':esc(tr.cls)} ${esc(tr.no)} <small>to ${esc(S[tr.st[tr.st.length-1].s].zh)}</small></span><span></span></li>`)}
+  else{const ms=MT.filter(m=>m.idx.some(i=>m.l.sids[i]===s.i));rows=ms.map(m=>{const h=(m.hw.find(([a,b])=>t>=a&&t<b)||[0,0,0])[2];return `<li><span></span><i style="color:${m.color}"></i><span>${esc(m.l.en||m.l.zh)}${m.label?' '+m.label:''} <small>${h?`every ${Math.round(h/60)} min each way`:'not running now'}</small></span><span></span></li>`})}
+  $('#plist').innerHTML=rows.join('')||'<li><span></span><i></i><span>No more trains listed today</span></li>';
+  $('#panel').classList.add('on');
+}
+$('#px').addEventListener('click',()=>{$('#panel').classList.remove('on');follow=null});
+
+/* ---------- input ---------- */
+const ptrs=new Map();let dragged=false,pinch=null;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);dragged=false;if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1])}}});
+cv.addEventListener('pointermove',e=>{
+  lastPointer=[e.clientX,e.clientY];
+  if(ptrs.has(e.pointerId)){const p=ptrs.get(e.pointerId),dx=e.clientX-p[0],dy=e.clientY-p[1];
+    if(ptrs.size===1){if(Math.abs(dx)+Math.abs(dy)>3||dragged){dragged=true;cv.classList.add('drag');V.x+=dx;V.y+=dy;dirty=true;anim=null;follow=null;ptrs.set(e.pointerId,[e.clientX,e.clientY])}}
+    else{ptrs.set(e.pointerId,[e.clientX,e.clientY]);const [a,b]=[...ptrs.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch){zoomAt(d/pinch.d,(a[0]+b[0])/2,(a[1]+b[1])/2);pinch.d=d;dragged=true}}
+    hideTip();return}
+  if(e.pointerType==='mouse'){hover=pick(e.clientX,e.clientY);if(!hover){hideTip();const s=pickSt(e.clientX,e.clientY);cv.style.cursor=s?'pointer':''}else cv.style.cursor='pointer'}
 });
+const up=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;cv.classList.remove('drag');
+  if(!dragged&&e.type==='pointerup'){const o=pick(e.clientX,e.clientY);
+    if(o&&o.site){hover=null;hideTip();sitePanel(o.site);flyToPoint(o.site.x,o.site.y,Math.max(V.k,12))}
+    else if(o){follow={key:key(o),o};panelKey='';hover=null;hideTip();if(V.k<20)flyToPoint(o.q.x,o.q.y,Math.max(V.k,30));}
+    else{const s=pickSt(e.clientX,e.clientY);if(s)stationPanel(s);else if(e.pointerType!=='mouse'){hover=null;hideTip()}}}};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('pointerleave',()=>{hover=null;hideTip()});
+cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.exp(-e.deltaY*(e.ctrlKey?0.01:0.0018)),e.clientX,e.clientY)},{passive:false});
+function flyToPoint(x,y,k){flyTo({k,x:W/2-x*k,y:(W<640?H*0.68:H/2)-y*k})}
+$('#zin').addEventListener('click',()=>zoomAt(1.6,W/2,H/2));$('#zout').addEventListener('click',()=>zoomAt(1/1.6,W/2,H/2));
+addEventListener('keydown',e=>{if(e.target.matches('input'))return;if(e.key==='+'||e.key==='=')zoomAt(1.4,W/2,H/2);else if(e.key==='-')zoomAt(1/1.4,W/2,H/2);else if(e.key==='Escape'){follow=null;$('#panel').classList.remove('on')}});
+addEventListener('resize',()=>{resize()});
+
+const JUMPS=[['Taiwan',119.95,21.85,122.05,25.35],['Taipei',121.38,24.95,121.66,25.18],['Taoyuan',121.15,24.93,121.45,25.1],['Taichung',120.55,24.05,120.8,24.27],['Kaohsiung',120.24,22.55,120.42,22.76],['Hualien',121.35,23.6,121.75,24.1]];
+$('#jumps').innerHTML=JUMPS.map((j,i)=>`<button data-i="${i}">${j[0]}</button>`).join('');
+$('#jumps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;follow=null;const j=JUMPS[+b.dataset.i];fitBounds(j[1],j[2],j[3],j[4])});
+$('#layers').innerHTML=GROUPS.map(g=>`<button data-g="${g.id}" aria-pressed="${!!show[g.id]}"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${g.c};margin-right:6px"></span>${g.en}</button>`).join('');
+$('#layers').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const g=b.dataset.g;show[g]=!show[g];b.setAttribute('aria-pressed',show[g]);dirty=true;syncPla()});
+
+/* ---------- live delays (TDX) ---------- */
+let delayOn=false,delayTimer=null;
+const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
+async function pullDelays(id,sec){
+  const tok=await fetch('https://tdx.transportdata.tw/auth/realms/TDXConnect/protocol/openid-connect/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'client_credentials',client_id:id,client_secret:sec})}).then(r=>{if(!r.ok)throw new Error('Key refused ('+r.status+')');return r.json()});
+  const d=await fetch('https://tdx.transportdata.tw/api/basic/v2/Rail/TRA/LiveTrainDelay?$format=JSON',{headers:{authorization:'Bearer '+tok.access_token}}).then(r=>{if(!r.ok)throw new Error('Delay feed error ('+r.status+')');return r.json()});
+  const m=new Map((Array.isArray(d)?d:d.TrainLiveBoards||[]).map(x=>[String(x.TrainNo),(+x.DelayTime||0)*60]));
+  for(const tr of TT)if(tr.sys==='TRA')tr.delay=m.get(String(tr.no))||0;
+  return m.size;
+}
+async function startDelays(id,sec,quiet){
+  try{const n=await pullDelays(id,sec);delayOn=true;syncCtl();$('#dlgmsg').textContent=`Connected: ${n} trains reporting.`;clearInterval(delayTimer);delayTimer=setInterval(()=>pullDelays(id,sec).catch(()=>{}),120000);return true}
+  catch(e){if(!quiet)$('#dlgmsg').textContent=(e instanceof TypeError)?'Could not reach TDX. Check your connection and try again.':e.message;return false}
+}
+$('#livebtn').addEventListener('click',()=>{$('#cid').value=store.get('tdx_id')||'';$('#csec').value=store.get('tdx_sec')||'';$('#dlgmsg').textContent='';$('#dlg').classList.add('on');$('#cid').focus()});
+$('#dlgc').addEventListener('click',()=>$('#dlg').classList.remove('on'));
+$('#dlgf').addEventListener('submit',async e=>{e.preventDefault();const id=$('#cid').value.trim(),sec=$('#csec').value.trim();if(!id||!sec){$('#dlgmsg').textContent='Enter both values.';return}
+  store.set('tdx_id',id);store.set('tdx_sec',sec);$('#dlgmsg').textContent='Connecting…';await startDelays(id,sec)});
+
+/* ---------- boot ---------- */
+(async()=>{
+  resize();
+  const svcDate=new Date(Date.now()+4*3600e3).toISOString().slice(0,10); // Taipei service day (UTC+8, day starts 04:00)
+  const idx=await getJSON('tt/index.json');
+  const ttName=s=>idx?.[s]?.includes(svcDate)?`tt/${s}_${svcDate}.json`:`${s}.json`;
+  const [landj,st,ln,tra,thsr,svc,meta]=await Promise.all(['land.json','stations.json','lines.json',ttName('tra'),ttName('thsr'),'metro_service.json','meta.json'].map(getJSON));
+  ttDay=idx?.tra?.includes(svcDate)?svcDate:(tra?.service_date||'');
+  lt.textContent='Laying track…';
+  build(st||[],ln||[],landj);addTT(thsr,'THSR');addTT(tra,'TRA');buildMetro(svc);
+  for(const s of S)s.deps.sort((a,b)=>a[0]-b[0]);
+  $('#srcs').textContent=(ttDay?`Railway and high speed timetables for ${ttDay}. `:'')+(meta?.credit||'');
+  fitBounds(119.95,21.85,122.05,25.35,true);
+  syncCtl();syncPla();loadExtras();$('#load').classList.add('done');
+  const id=store.get('tdx_id'),sec=store.get('tdx_sec');if(id&&sec)startDelays(id,sec,true);
+  requestAnimationFrame(t=>{lastReal=t;frame(t)});
+})();
+}
 </script>
 </body>
 </html>
