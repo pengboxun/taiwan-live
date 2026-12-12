@@ -72,10 +72,26 @@
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
-const map = L.map('map', { zoomControl: true, minZoom: 6 }).setView([23.7, 120.95], 8);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-  attribution: '&copy; OpenStreetMap contributors &copy; CARTO', subdomains: 'abcd', maxZoom: 19
+const TAIWAN = L.latLngBounds([21.85, 119.95], [25.35, 122.05]);
+const map = L.map('map', { zoomControl: true, minZoom: 6, zoomSnap: 0.25 });
+const fit = () => map.fitBounds(TAIWAN, { padding: [16, 16] });
+fit();
+// Esri dark gray basemap: free, no API key needed
+map.createPane('labels').style.cssText = 'z-index:350;pointer-events:none';
+const esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/';
+L.tileLayer(esri + 'World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+  attribution: 'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors', maxZoom: 16
 }).addTo(map);
+L.tileLayer(esri + 'World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, pane: 'labels' }).addTo(map);
+// Reset view button
+const Reset = L.Control.extend({ options: { position: 'topleft' }, onAdd() {
+  const b = L.DomUtil.create('a', 'leaflet-bar leaflet-control');
+  b.href = '#'; b.title = 'Show all of Taiwan'; b.textContent = '⤢';
+  b.style.cssText = 'width:30px;height:30px;line-height:30px;text-align:center;background:#fff;color:#000;font-size:16px;text-decoration:none';
+  L.DomEvent.on(b, 'click', e => { L.DomEvent.preventDefault(e); fit(); });
+  return b;
+}});
+map.addControl(new Reset());
 
 // Clock in Taipei time
 const clock = document.getElementById('clock');
