@@ -10,9 +10,20 @@ This is step 1 of the build: the map, TSMC pins and the sortie panel. It's a sta
 - `data/sorties.json`: daily MND reports. Each entry looks like
   `{"date": "2026-12-12", "aircraft": 0, "ships": 0, "crossed_median": 0, "official_ships": 0}`.
 
+## Live trains map (`trains/`)
+
+A zoomable canvas map where every train in Taiwan moves: Taiwan Railway, THSR, and the Taipei, New Taipei, Taoyuan, Taichung and Kaohsiung metros. Hover or tap a train for its route and next stop, tap a station for departures, and replay the day at up to 600×.
+
+- TRA and THSR trains are placed from the official daily timetable (`trains/data/tt/`, one file per day; `tra.json`/`thsr.json` are the fallback).
+- Metro trains run on TDX published frequencies and station-to-station times, so their positions are estimates.
+- **Live delays:** click *Live delays…* and enter a free TDX key (tdx.transportdata.tw). TRA trains then shift by their reported delay, refreshed every 2 minutes. The key stays in your browser.
+- Track geometry © OpenStreetMap contributors and TDX. Sources for every file are in `trains/data/SOURCES.md`.
+
+Timetables currently cover 2026-12-10 to 2026-12-23 and need refreshing after that.
+
 ## Roadmap
 
-1. Map, TSMC pins and sortie panel (this)
-2. TRA trains with hover details (TDX API)
-3. THSR and one MRT line
+1. Map, TSMC pins and sortie panel ✓
+2. Live trains map ✓
+3. Daily timetable refresh with GitHub Actions
 4. News pinned to places
