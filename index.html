@@ -403,7 +403,8 @@ async function loadExtras(){
 }
 
 /* ---------- 3D train models (three.js, loaded on demand) ---------- */
-const K3D=200,EXAG=5;
+const K3D=200,EXAG=5,EXAG_METRO=1.5;
+const exOf=o=>o.mt?EXAG_METRO:EXAG;
 const GL={on:false,cv:null,hide(){if(this.cv)this.cv.style.display='none'},render(){}};
 function modelType(o){
   if(o.tr){const t=o.tr,c=String(t.cls||'');
@@ -471,14 +472,13 @@ import('https://unpkg.com/three@0.160.0/build/three.module.js').then(T=>{
     cv3.style.display='block';stamp++;
     const cx=W/2,cy=H/2;
     list=list.slice().sort((a,b)=>((a.sx-cx)**2+(a.sy-cy)**2)-((b.sx-cx)**2+(b.sy-cy)**2)).slice(0,60);
-    const sc=k/1000*EXAG;
     for(const o of list){
       const kk=key(o);let e=pool.get(kk);const type=modelType(o),col=o.tr?o.tr.color:o.mt.color;
       if(!e||e.tk!==type+col){if(e)scene.remove(e.g);e={g:template(type,col).clone(),tk:type+col};scene.add(e.g);pool.set(kk,e)}
       e.stamp=stamp;e.g.visible=true;
-      M3.makeScale(sc,sc*1.7,sc*1.5);
+      const ex=exOf(o),sc=k/1000*ex;M3.makeScale(sc,sc*(o.mt?2.6:1.7),sc*(o.mt?2.2:1.5));
       for(const car of e.g.children){
-        const hl=car.userData.len/2*EXAG/1000,db=car.userData.off*EXAG/1000;
+        const hl=car.userData.len/2*ex/1000,db=car.userData.off*ex/1000;
         const F=trailOf(o,Math.max(0,db-hl)),R=trailOf(o,db+hl);
         const px=(F[0]+R[0])/2*k+V.x,py=(F[1]+R[1])/2*k+V.y;
         M1.makeTranslation(px,H-py,0);M2.makeRotationZ(-Math.atan2(F[1]-R[1],F[0]-R[0]));
