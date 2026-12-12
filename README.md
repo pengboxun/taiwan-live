@@ -10,7 +10,7 @@ This is step 1 of the build: the map, TSMC pins and the sortie panel. It's a sta
 - `data/sorties.json`: daily MND reports. Each entry looks like
   `{"date": "2026-12-12", "aircraft": 0, "ships": 0, "crossed_median": 0, "official_ships": 0}`.
 
-## Live trains map (`trains/`)
+## Live trains map (data in `trains/data/`)
 
 All layers share one map on the home page (TSMC, PLA activity, trains), each with its own toggle. Every train in Taiwan moves: Taiwan Railway, THSR, and the Taipei, New Taipei, Taoyuan, Taichung and Kaohsiung metros. Hover or tap a train for its route and next stop, tap a station for departures, and replay the day at up to 600×.
 
