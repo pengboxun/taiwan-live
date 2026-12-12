@@ -31,3 +31,17 @@ Timetables currently cover 2026-12-10 to 2026-12-23 and need refreshing after th
 ## Map layers
 
 Toggle buttons on the top right: Railway, High speed, Metro, TSMC, PLA activity. Trains are solid-color dots. Zoom in close and each train becomes a 3D model matched to its type (high-speed, tilting express, EMU3000, loco-hauled express, commuter EMU, metro, light rail). The 3D models use three.js from a CDN.
+
+## Extra layers (second row of toggles, all off by default, each loads only when switched on)
+
+| Layer | Source | How it gets to the page |
+|---|---|---|
+| Earthquakes | USGS (M3+, last 30 days) | Direct from the browser |
+| Air quality, Weather | Open-Meteo (model/current data for 22 cities) | Direct from the browser |
+| Rain radar | RainViewer tiles | Direct from the browser |
+| YouBike | YouBike official station JSON | Direct from the browser (about 6 MB) |
+| Aircraft | adsb.lol community feed | `live-data` workflow writes `aircraft.json` to the `live-data` branch every ~10 min |
+| Power grid | Taipower open data | Same workflow, `taipower.json` |
+| Stores (static) | OpenStreetMap via Overpass | One-off `stores-snapshot` workflow writes `data/stores.json` |
+
+Not included: CWA earthquakes/rainfall/typhoons and MOENV air quality (need an API key), WRA reservoirs and river gauges (the server resets connections from GitHub and blocks browsers), bus positions, freeway CCTV and ship AIS (need a TDX key or an AIS key).
