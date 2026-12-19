@@ -1,0 +1,56 @@
+{
+ "generated": 1797691266,
+ "sources": {
+  "taipower": {
+   "ok": true,
+   "bytes": 35995,
+   "s": 0.9
+  },
+  "wra_reservoir_now": {
+   "ok": false,
+   "error": "[Errno 104] Connection reset by peer",
+   "url": "https://opendata.wra.gov.tw/Service/OpenData.aspx?format=json&id=1602CA19-B224-4CC3-AA31-11B9DB3BD04F"
+  },
+  "wra_reservoir_info": {
+   "ok": false,
+   "error": "[Errno 104] Connection reset by peer",
+   "url": "https://opendata.wra.gov.tw/Service/OpenData.aspx?format=json&id=708CF5B7-7D17-44DE-B2D0-87F5EBC4E3C0"
+  },
+  "wra_river_now": {
+   "ok": false,
+   "error": "[Errno 104] Connection reset by peer",
+   "url": "https://opendata.wra.gov.tw/Service/OpenData.aspx?format=json&id=2D09DB8B-6A1B-485E-88B5-923A462F475C"
+  },
+  "wra_river_stations": {
+   "ok": false,
+   "error": "[Errno 104] Connection reset by peer",
+   "url": "https://opendata.wra.gov.tw/Service/OpenData.aspx?format=json&id=E1CA3F82-E0F4-4A8B-AF67-5B7DB78D3F94"
+  },
+  "fhy_reservoir": {
+   "ok": false,
+   "error": "HTTP Error 503: Service Unavailable",
+   "url": "https://fhy.wra.gov.tw/WraApi/v1/Reservoir/RealTimeInfo"
+  },
+  "fhy_reservoir_station": {
+   "ok": false,
+   "error": "HTTP Error 503: Service Unavailable",
+   "url": "https://fhy.wra.gov.tw/WraApi/v1/Reservoir/Station"
+  },
+  "adsb_0": {
+   "ok": true,
+   "bytes": 57189,
+   "s": 0.9
+  },
+  "adsb_1": {
+   "ok": true,
+   "bytes": 50638,
+   "s": 0.8
+  },
+  "adsb_2": {
+   "ok": true,
+   "bytes": 56523,
+   "s": 0.9
+  }
+ },
+ "aircraft_count": 91
+}
